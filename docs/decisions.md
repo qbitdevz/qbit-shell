@@ -55,3 +55,60 @@ Specification: `docs/build/phase1/01-runtime.md`.
    the folders above the project for `AGENTS.md`, `CLAUDE.md` and `.agents/skills`. Without the second, the test fails on
    Windows because the temp folder is under the owner's profile. Not chosen: moving the sandbox outside the profile (not possible
    with the system temp folder on Windows).
+
+## S3. Phase 2: open points of the install, update, doctor, backup and uninstall pieces
+
+Date: 2026-11-28. Status: decided by Opus, pending owner review. Each point takes the recommended option. Specification:
+`docs/build/phase2/00-plan.md` and `unit-a` to `unit-f`. Points the owner should read in plain words are at the end of `00-plan.md`
+(updates notice, first systems, what backups copy, when to publish).
+
+1. **Root `~/.qbit-shell` on every system, Windows included** (`QBIT_ROOT` overrides; the agent folder stays `<root>/agent`, `QBIT_HOME`
+   still overrides it). product.md 5.4 wrote `%LOCALAPPDATA%\qbit-ai` before D48 named the product; the launcher built in Phase 1
+   already uses `~/.qbit-shell`, and one path on three systems is simpler to document and test. Not chosen: `%LOCALAPPDATA%`.
+2. **`current` is a one-line text file, not a symlink or junction.** Windows symlinks need a privilege and junctions cannot be renamed
+   over atomically; a temp file renamed over `current` is atomic on all three. The launcher shim reads it on every start. Each version
+   folder has a `NODE` file naming its runtime. `previous` is the same kind of file. Not chosen: symlinks.
+3. **One archive per system** (`linux-x64`, `darwin-arm64`, `win32-x64`, built on the matching free runner) with `npm ci --omit=dev
+   --ignore-scripts` from the lockfile. Pi ships prebuilt natives for every system inside one package, so a single archive would work but
+   every user downloads all of them. `--ignore-scripts` assumes no dependency needs an install script; the builder fails loudly if a run
+   proves otherwise. Not chosen: one universal archive; running install scripts.
+4. **Private Node 24.22.3, pinned in `package.json` and carried by `release.json`.** nodejs.org `index.json` (2026-11-28): 24.22.3 is the
+   newest 24.x (LTS), the middle of the CI matrix 22, 24, 26; 26.13.1 is also LTS. The installer verifies the archive against
+   `SHASUMS256.txt` of that release (GPG signature not checked). Each qbit-shell release may change the pin; the tested matrix stays 22, 24, 26.
+   Not chosen: Node 22 (oldest, first to end its support); embedding a hash in the script (goes stale).
+5. **Provenance with `actions/attest-build-provenance` v4.2.2** (commit `4d101475d8b20a2381f78447822ac1eab6504dd8`), free on public
+   repositories (docs.github.com, 2026-11-28), verified by hand with `gh attestation verify`; the installer checks `SHA256SUMS` only, so
+   users need no `gh`. The workflow creates a **draft** release: the owner publishes (Working Agreement rule 5). Not chosen: publishing from CI.
+6. **Nothing is installed from npm at install time.** The archive already holds production `node_modules` (Pi, qbit-ai). This replaces
+   D46's `npm install -g --prefix` on a machine that might have no npm, and removes a network dependency from the install.
+7. **Uninstall keeps `<root>/agent` (sessions, memory, sign-in, backups) unless `--purge`**, as product.md 5.7 says; it deletes only paths
+   the ledger lists and names any other file it finds. The self-removal helper (a copy of Node in a temp folder) is the plan; if the first Windows
+   CI run shows a leftover, the point is reopened.
+8. **Backups cover `settings.json`, `AGENTS.md` and `qbit-setup.json`; not `models.json` or `mcp.json`** (they can hold keys or tokens; a backup
+   would copy a secret to a second place). Pi's credential file is refused by name. Owner point 3 in `00-plan.md`. Not chosen: backing up everything.
+   Backups live in `<home>/backups`, not `<root>/backups` as product.md 5.4 drew: `QBIT_HOME` can point anywhere, a restore needs the files it
+   protects beside it, and uninstall keeps one folder. Folder mode `0700` on POSIX.
+9. **Doctor: what is optional or not yet created is `info`, never `warn`** (product.md 7.4: a clean VM shows no warning). The held version warned on
+   a missing home, `AGENTS.md`, Engram and qbit-vault; those are now `info`. `warn` is left for a real deviation (untested Pi, old Node, a pointer
+   that names another version, running on another Node).
+10. **Doctor drops the held `events` and `review` checks.** They mirrored constants of the qbit-ai core (5 MB cap, 30 days) that the shell must not
+    know and that Phase 4 reworks. They return when the core reports them itself.
+11. **The `memory` check looks for `qbit-jay`, then the interim tool (`engram`) on PATH, and prints the name it found.** S1.7 said no Engram name in
+    this product; the task asks for the optional memory integration to be reported and product.md 5.5 names the interim tool. The name appears
+    only when that tool is found; no branding is used. The owner can drop the second name when qbit-jay is ready.
+12. **Doctor never opens or stats Pi's credential file; `login` is always `info`.** Risk found, not fixed (outside this unit): `qbit setup`'s model
+    hint (`modelConfigured`, S1.6) does read that file to see whether it is empty, which the README sentence "never reads them" does not admit.
+    Recommended follow-up: decide by size or presence, or reword.
+13. **Update check reads `releases/latest/download/release.json`**, a plain file, not the GitHub API (no rate limit, no token). The start-up notice
+    is on by default, at most one line per 24 hours, from a cached result refreshed by a detached child that never delays start; off with
+    `QBIT_NO_UPDATE_CHECK=1`; sends no custom header. Owner point 1. Not chosen: asking at every start; installing by itself (D49.7 forbids it).
+14. **Two versions are kept: current and previous.** Rollback is a pointer swap, offline. Older versions and unused runtimes are deleted only when
+    the ledger lists them. product.md 5.7 said "previous and one more"; one is enough for an undo and halves the disk use.
+15. **The install scripts are two sub-units (b1 `install.sh` with the shared contract, b2 `install.ps1`)** because together they pass 800 lines. Re-running
+    the installer repairs the same version and, for a different version, points at `qbit update` instead of switching.
+16. **CI before the first tag.** "The previous tag" is an artifact of the same builder with a lower version, served by a loopback server standing for
+    GitHub. The real addresses are tested only by `release-smoke` after the owner publishes. Weekly `newest-pi` opens an issue on failure.
+17. **A repository whose only releases are pre-releases has no `releases/latest`.** The installer says so and offers `--version`. Recommended when the
+    owner publishes: mark `v0.1.0` as a normal release (the first one, after the approvals of `00-plan.md` point 4).
+18. **`doctor` and `backup` live in `bin/commands.mjs`**, separate from `setup.mjs`, and run before the launcher creates the home, so they work with a
+    broken Pi or core and create nothing. The held `exec.mjs`, `update.mjs`, `upgrade.mjs` are not ported (global Pi, npm owner proofs, two commands).

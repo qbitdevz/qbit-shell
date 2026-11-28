@@ -3,6 +3,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
+import { createBackup } from "./backup.mjs";
 import { piEnv } from "./launch.mjs";
 
 /** The Pi version qbit-shell is pinned to and tested with. Another bundled version only warns. */
@@ -166,6 +167,12 @@ export function runSetup({ env, home, version, nodeVersion, find, piVersion, pi,
   const piItem = items.find((i) => i.id === "pi");
   if (piItem.status !== "missing") {
     try {
+      // The record is rewritten by every explicit run: keep the previous one first. A failed snapshot is said, never fatal.
+      try {
+        createBackup({ home, paths: [join(home, MARKER)], reason: "qbit setup", now });
+      } catch (error) {
+        lines.push(`  qbit-shell: could not back up the previous setup record (${error?.message ?? error})`);
+      }
       writeFileSync(
         join(home, MARKER),
         JSON.stringify({ version, node: nodeVersion, pi: piItem.version ?? null, qbitAi: qbitAi.version ?? null, at: now().toISOString() }, null, 2) + "\n",

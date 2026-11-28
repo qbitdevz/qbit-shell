@@ -8,6 +8,8 @@ qbit-shell is the product half of qbit: a launcher that runs its **own pinned co
 npm install
 node bin/qbit.mjs setup      # checks the bundled Pi, the qbit-ai core, node and git
 node bin/qbit.mjs --version  # qbit-shell, qbit-ai and Pi versions
+node bin/qbit.mjs doctor     # read-only health report (add --json for scripts); exit 1 only when a required item fails
+node bin/qbit.mjs backup list # snapshots of settings.json, AGENTS.md and the setup record; `backup restore <id>` puts one back
 node bin/qbit.mjs            # starts the bundled Pi with qbit-ai; run /login the first time
 ```
 

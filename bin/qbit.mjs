@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseCommand, runCommand } from "./commands.mjs";
 import { buildLaunch } from "./launch.mjs";
 import { resolvePi, resolveQbitAi } from "./resolve.mjs";
 import { findOnPath, isSetupCommand, isVersionCommand, modelConfigured, probePiVersion, runSetup } from "./setup.mjs";
@@ -36,11 +37,31 @@ if (isVersionCommand(argv)) {
 }
 
 const explicit = isSetupCommand(argv);
-if (!explicit && (pi.error || qbitAi.error)) fail(pi.error ?? qbitAi.error);
+const command = parseCommand(argv);
+if (!explicit && !command && (pi.error || qbitAi.error)) fail(pi.error ?? qbitAi.error);
 
 const launchResult = attempt(() => buildLaunch({ env: process.env, argv, userHome: homedir(), piCli: pi.value?.cli, qbitAiRoot: qbitAi.value?.root }));
 if (launchResult.error) fail(launchResult.error);
 const launch = launchResult.value;
+
+// `doctor` and `backup`: they start no model and create nothing (the report must also work when Pi or the core is broken).
+if (command) {
+  process.exit(
+    runCommand(command, {
+      env: process.env,
+      home: launch.home,
+      packageRoot,
+      version,
+      pi: pi.error ? { error: pi.error } : pi.value,
+      qbitAi: qbitAi.error ? { error: qbitAi.error } : qbitAi.value,
+      find: (name) => findOnPath(name, { env: process.env }),
+      piVersion: () => (pi.value ? probePiVersion({ env: process.env, home: launch.home, piCli: pi.value.cli }) : undefined),
+      out: (line) => console.log(line),
+      err: (line) => console.error(line),
+    }),
+  );
+}
+
 mkdirSync(launch.home, { recursive: true });
 for (const line of launch.notes) console.error(line);
 
