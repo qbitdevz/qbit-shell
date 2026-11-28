@@ -82,6 +82,9 @@ It proves, in about 4 seconds:
    checkout, the temp folders and node's folder was read, and the canary files are untouched. Two kinds of path are not counted:
    a PATH search for the optional `qbit-vault`, and Pi's own probe of the folders above the project (`AGENTS.md`, `CLAUDE.md`,
    `.agents/skills`): where the temp folder is under the real home (Windows) those folders include the owner's home itself.
+   The test's own sandbox (the created path and its realpath, case-insensitive; on a Windows runner `tmpdir()` is the 8.3 `RUNNER~1`
+   spelling while the run reads the long `runneradmin` one) is not the owner's either; the classifier is `test/helpers/reads.mjs`,
+   proven on Windows-shaped paths in `test/reads.test.mjs`.
 
 It runs on every system in CI (`npm test`); nothing is skipped. It needs `git` (already a setup requirement).
 
