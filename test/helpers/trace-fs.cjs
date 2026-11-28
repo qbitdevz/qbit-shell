@@ -1,6 +1,7 @@
 // Test-only preload (NODE_OPTIONS=--require). Appends every path handed to a filesystem call to QBIT_TRACE_FILE.
 // It is inherited by child processes, so the bundled Pi probe is traced too. It records; it never blocks.
 const fs = require("node:fs");
+const { syncBuiltinESMExports } = require("node:module");
 const out = process.env.QBIT_TRACE_FILE;
 if (out) {
   const append = fs.appendFileSync.bind(fs);
@@ -19,4 +20,5 @@ if (out) {
     const orig = fs.promises[n];
     if (typeof orig === "function") fs.promises[n] = function (...a) { note(a[0]); return orig.apply(this, a); };
   }
+  syncBuiltinESMExports(); // the launcher is ESM: its named imports of node:fs must see the patched functions
 }

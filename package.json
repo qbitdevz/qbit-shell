@@ -16,6 +16,9 @@
   "engines": {
     "node": ">=22.19"
   },
+  "qbitShell": {
+    "node": "24.22.3"
+  },
   "scripts": {
     "test": "node --test"
   },

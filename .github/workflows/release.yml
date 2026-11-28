@@ -1,0 +1,134 @@
+# qbit-shell release (docs/build/phase2/unit-a-release.md). On a tag push `v*` it builds one archive per system on the
+# matching runner, smoke-tests each on a clean runner, writes SHA256SUMS, attests every asset with GitHub build provenance and
+# creates a DRAFT release. It never publishes: the owner does (Working Agreement rule 5). On a pull request that touches the
+# release files, and on manual dispatch, it builds and smoke-tests and publishes nothing.
+#
+# Free tier (checked 2026-11-28): standard GitHub-hosted runners are free and unlimited on public repositories
+# (docs.github.com "GitHub-hosted runners", table "Standard runners for public repositories", which lists every label below);
+# artifact attestations are free on public repositories (actions/attest-build-provenance README); a release file may be up to
+# 2 GiB and a release has no total size or bandwidth limit (docs.github.com "About releases"); workflow artifacts here live 1 day.
+# Keep the repository public. No secrets: the only credential is the job's own token.
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "scripts/**"
+      - "bin/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/release.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: win32-x64, runner: windows-latest }
+          - { target: darwin-arm64, runner: macos-latest }
+          - { target: darwin-x64, runner: macos-15-intel }
+          - { target: linux-x64, runner: ubuntu-latest }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The same Node the product pins as its private Node (package.json qbitShell.node; a test keeps the two equal).
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.3
+          package-manager-cache: false
+      - name: Build the archive
+        shell: bash
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          COMMIT: ${{ github.sha }}
+        run: node scripts/build-release.mjs --out dist --tag "$TAG" --commit "$COMMIT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: archive-${{ matrix.target }}
+          path: dist/qbit-shell-*
+          if-no-files-found: error
+          retention-days: 1
+
+  # A clean runner of the same system: the archive is unpacked and run by its own private Node alone, with no Node or Pi on
+  # PATH. The runner's preinstalled Node runs only the driver script (download, verify, unpack with the system tar, start
+  # processes); see the header of scripts/release-smoke.mjs.
+  smoke:
+    name: smoke ${{ matrix.target }}
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: win32-x64, runner: windows-latest }
+          - { target: darwin-arm64, runner: macos-latest }
+          - { target: darwin-x64, runner: macos-15-intel }
+          - { target: linux-x64, runner: ubuntu-latest }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: archive-${{ matrix.target }}
+          path: dist
+      - name: Unpack and run on a clean PATH
+        shell: bash
+        run: node scripts/release-smoke.mjs --dist dist --platform "${{ matrix.target }}" --work "$RUNNER_TEMP/smoke"
+
+  publish:
+    name: draft release
+    needs: smoke
+    if: github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # create the draft release
+      id-token: write # sign the provenance (Sigstore public instance)
+      attestations: write # store the provenance
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.3
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: archive-*
+          merge-multiple: true
+          path: dist
+      - name: Write release.json and SHA256SUMS
+        env:
+          TAG: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+        run: node scripts/build-release.mjs --finalize --dir dist --tag "$TAG" --commit "$COMMIT" --notes notes.md
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
+      - name: Create the DRAFT release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" dist/* --draft --verify-tag --title "qbit-shell $TAG" --notes-file notes.md

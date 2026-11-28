@@ -3,18 +3,24 @@
 qbit-shell is MIT licensed (see `LICENSE`). It is built to take MIT-licensed code from the projects below, under qbitdev's
 own name and identity. Each file that carries ported code will name its source and keep the notice here.
 
-Status today: this repository was started from qbit-ai's launcher (also qbitdev's); it contains no file copied from the
-projects below yet. They are listed because they are the declared sources for the ports planned in qbit-ai's decision D45.
+Status today: this repository was started from qbit-ai's launcher (also qbitdev's). Two files contain code ported from the projects
+below (listed under each source); the release builder, smoke driver and workflow are written here and take nothing from them.
+The ports are planned in qbit-ai's decision D45; the full port map is `docs/build/phase2/00-plan.md` section 5.
 
 ## gentle-shell (gentle-pi) 5.1.0
 
 - Source: gentle-shell, the Pi-based shell of the Gentleman Programming ecosystem.
 - Licence: MIT. Copyright (c) 2025 Mario Zechner.
+- Ported into qbit-shell: `bin/backup.mjs` (from `bin/gentle-shell.mjs`: `snapshotFile`, `restoreFile`, `writeFileAtomically`; changed to
+  take a manifest per snapshot, ids, SHA-256 per file, restore that snapshots first, files only inside the home, and private
+  permissions). The header of the file repeats this.
 
 ## gentle-ai 5.1.0
 
 - Source: gentle-ai.
 - Licence: MIT. Copyright (c) 2025 Gentleman Programming.
+- Ported into qbit-shell: `bin/backup.mjs` (logic only, from `internal/backup/retention.go`: checksum, duplicate detection, prune) and
+  `bin/doctor.mjs` (the check shape, from `internal/doctor/doctor.go`; the checks themselves are qbit-shell's own).
 
 ## The MIT licence text of both
 

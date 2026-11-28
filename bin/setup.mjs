@@ -3,6 +3,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
+import { CREDENTIAL_NAME, createBackup } from "./backup.mjs";
 import { piEnv } from "./launch.mjs";
 
 /** The Pi version qbit-shell is pinned to and tested with. Another bundled version only warns. */
@@ -78,23 +79,26 @@ export function isVersionCommand(argv) {
   return argv.length === 1 && (argv[0] === "--version" || argv[0] === "-v" || argv[0] === "version");
 }
 
+/** A credential file this small is an empty object (`{}`, with or without whitespace), not a sign-in. */
+const EMPTY_CREDENTIAL_BYTES = 4;
+
 /**
- * Has a model been configured? Reads only inside `home` and the environment: a non-empty `auth.json`, a `models.json`,
- * or an `*_API_KEY` variable. A guess for a one-line hint, never a gate: Pi owns login and credentials.
+ * Has a model been configured? A hint for one line of text, never a gate: Pi owns login and credentials. Decided without
+ * opening any credential file (owner rule: qbit never reads, copies or prints them): the credential file counts when a stat
+ * says it is a file larger than an empty object; `models.json` counts when it exists; or an `*_API_KEY` variable is set.
+ * `stat` is injected for tests; it must be a stat, never an open.
  */
-export function modelConfigured({ home, env, read = (f) => readFileSync(f, "utf8") }) {
-  try {
-    const auth = JSON.parse(read(join(home, "auth.json")));
-    if (auth && typeof auth === "object" && Object.keys(auth).length > 0) return true;
-  } catch {
-    // no auth.json yet
-  }
-  try {
-    read(join(home, "models.json"));
-    return true;
-  } catch {
-    // no models.json
-  }
+export function modelConfigured({ home, env, stat = statSync }) {
+  const exists = (name, minBytes) => {
+    try {
+      const s = stat(join(home, name));
+      return s.isFile() && s.size > minBytes;
+    } catch {
+      return false;
+    }
+  };
+  if (exists(CREDENTIAL_NAME, EMPTY_CREDENTIAL_BYTES)) return true;
+  if (exists("models.json", -1)) return true;
   return Object.entries(env).some(([k, v]) => /_API_KEY$/.test(k) && v);
 }
 
@@ -166,6 +170,12 @@ export function runSetup({ env, home, version, nodeVersion, find, piVersion, pi,
   const piItem = items.find((i) => i.id === "pi");
   if (piItem.status !== "missing") {
     try {
+      // The record is rewritten by every explicit run: keep the previous one first. A failed snapshot is said, never fatal.
+      try {
+        createBackup({ home, paths: [join(home, MARKER)], reason: "qbit setup", now });
+      } catch (error) {
+        lines.push(`  qbit-shell: could not back up the previous setup record (${error?.message ?? error})`);
+      }
       writeFileSync(
         join(home, MARKER),
         JSON.stringify({ version, node: nodeVersion, pi: piItem.version ?? null, qbitAi: qbitAi.version ?? null, at: now().toISOString() }, null, 2) + "\n",

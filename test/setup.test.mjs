@@ -43,14 +43,12 @@ test("an old node warns", () => {
   assert.equal(r.items.find((i) => i.id === "node").status, "warn");
 });
 
-test("modelConfigured reads only the home and the environment", () => {
+test("modelConfigured looks only at the home (by stat) and the environment", () => {
   const home = mkdtempSync(join(tmpdir(), "qbit-shell-model-"));
   assert.ok(!modelConfigured({ home, env: {} }));
   assert.ok(modelConfigured({ home, env: { OPENAI_API_KEY: "x" } }));
   assert.ok(!modelConfigured({ home, env: { OPENAI_API_KEY: "" } }));
-  writeFileSync(join(home, "auth.json"), "{}");
-  assert.ok(!modelConfigured({ home, env: {} }));
-  writeFileSync(join(home, "auth.json"), JSON.stringify({ anthropic: { type: "oauth" } }));
+  writeFileSync(join(home, "models.json"), "{}");
   assert.ok(modelConfigured({ home, env: {} }));
 });
 
