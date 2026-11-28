@@ -191,17 +191,22 @@ export function build({ root, out, platform = `${process.platform}-${process.arc
  * Turn a folder of per-target archives (and their `.sha256` side files) into the release folder: checks that all five
  * archives are there and match, writes release.json, copies the lockfile and the install scripts that exist, writes SHA256SUMS
  * over every asset, removes the side files. Returns the asset names.
+ * Every check runs before anything is written, and the side files are removed last, only after SHA256SUMS verified: a
+ * failure leaves the folder as it was found (plus, at worst, files a re-run overwrites).
  */
 export function finalize({ root, dir, tag, commit, log = console.log }) {
   const pins = readPins(root);
   assertTag(tag, pins.version);
+  const sidecars = [];
   for (const platform of TARGETS) {
     const name = archiveName(pins.version, platform);
     const file = join(dir, name);
     if (!existsSync(file)) fail(`${name} is missing from ${dir}`);
-    const side = parseSums(readFileSync(`${file}.sha256`, "utf8"));
+    const sidecar = `${file}.sha256`;
+    if (!existsSync(sidecar)) fail(`${name}.sha256, the checksum file from the build job, is missing from ${dir}`);
+    const side = parseSums(readFileSync(sidecar, "utf8"));
     if (side[name] !== sha256Hex(readFileSync(file))) fail(`${name} does not match its checksum from the build job`);
-    rmSync(`${file}.sha256`);
+    sidecars.push(sidecar);
   }
   writeFileSync(join(dir, "release.json"), JSON.stringify(releaseJson({ pins, tag, commit }), null, 2) + "\n");
   copyFileSync(join(root, "package-lock.json"), join(dir, "package-lock.json"));
@@ -209,10 +214,11 @@ export function finalize({ root, dir, tag, commit, log = console.log }) {
     if (existsSync(join(root, "scripts", script))) copyFileSync(join(root, "scripts", script), join(dir, script));
     else log(`note: scripts/${script} does not exist yet (unit b); it is not in this release`);
   }
-  const assets = readdirSync(dir).filter((n) => n !== "SHA256SUMS").sort();
+  const assets = readdirSync(dir).filter((n) => n !== "SHA256SUMS" && !n.endsWith(".sha256")).sort();
   writeFileSync(join(dir, "SHA256SUMS"), sumsFile(assets.map((n) => ({ name: n, sha256: sha256Hex(readFileSync(join(dir, n))) }))));
   const check = verifySums(readFileSync(join(dir, "SHA256SUMS"), "utf8"), (n) => readFileSync(join(dir, n)));
   if (!check.ok) fail(`SHA256SUMS does not match: ${check.bad.join(", ")}`);
+  for (const sidecar of sidecars) rmSync(sidecar);
   log(`release folder: ${assets.length} assets + SHA256SUMS`);
   return [...assets, "SHA256SUMS"];
 }
@@ -238,7 +244,8 @@ export function releaseNotes({ pins, tag }) {
   ].join("\n");
 }
 
-function parseArgs(argv) {
+/** `--key value` pairs; `--finalize` is a flag. */
+export function parseArgs(argv) {
   const args = {};
   for (let i = 0; i < argv.length; i++) {
     if (!argv[i].startsWith("--")) fail(`unexpected argument ${argv[i]}`);

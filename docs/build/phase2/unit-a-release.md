@@ -79,7 +79,12 @@ versions with `--version`, or when the archive lists a different number of files
      five archives, runs `--finalize`, attests every asset with `actions/attest-build-provenance` (v4.2.2, commit
      `4d101475d8b20a2381f78447822ac1eab6504dd8`, checked 2026-11-28) and creates the release with
      `gh release create --draft --verify-tag` using the job's own token. No other secret exists, and `publish` needs every smoke job to
-     pass, so a failed smoke makes no draft.
+     pass, so a failed smoke makes no draft. The step is **re-runnable**: it lists the releases (`gh release list --json tagName,isDraft`,
+     which includes drafts for a token with `contents: write`); a leftover **draft** for the tag (a run that died during the upload) is
+     deleted with `gh release delete --yes` (the tag stays) and created again; a **published** release for the tag stops the job with
+     an error and is never touched. The attestation step runs again on a re-run; a second attestation of the same bytes is harmless.
+  `--finalize` checks everything first (archive present, side file present, checksum equal; each failure names the file) and removes the
+  `.sha256` side files only after `SHA256SUMS` was written and verified, so a failed run leaves the folder as found.
 - Provenance is verified by anyone with `gh attestation verify <file> --repo qbitdevz/qbit-shell`; the installer does not need
   `gh` and checks `SHA256SUMS` only. The release note says both.
 
@@ -105,7 +110,18 @@ fails `verifySums`; tag/version mismatch refuses; a lockfile with `git+ssh` refu
 pinned by a 40-hex SHA in every workflow, the attest action at its pinned commit, no `secrets.` at all, write permissions only in
 `publish`, `--draft` present and no publish/latest flag anywhere, `retention-days: 1`, `--verify-tag`, a runner label per target,
 `setup-node` pinned to `qbitShell.node`, `needs` chain). `test/release-smoke.test.mjs` S1 to S3: the nodejs.org file names, the
-PATH cleaning and the smoke environment. The real build and smoke are the `release.yml` jobs on a pull request or dispatch.
+PATH cleaning and the smoke environment. `test/release-advisories.test.mjs` A1 to A17: `finalize` (good folder, missing archive,
+checksum mismatch, missing side file, wrong tag; nothing deleted on failure), `download` (timeout signal, bounded retry of network
+errors, timeouts and 5xx, no retry of a 404, a real abort), git next to node (a shim folder keeps `git` reachable without letting node
+or npm through), `pickArchive`, both argument parsers, and the re-runnable publish step.
+
+## Smoke driver details
+
+- `download` (nodejs.org file and checksums): 120 s timeout per attempt, 4 attempts, pauses of 2, 4, 8 s; retries network errors,
+  timeouts, 408, 429 and 5xx; a 404 fails at once.
+- On a runner where `git` lives in the same folder as `node` (Homebrew, `/opt/homebrew/bin`), `cleanPath` would drop it. The driver
+  resolves git's absolute path first and, if the clean PATH lost it, puts a folder `<work>/gitbin` holding only a `git` shim (a shell
+  script, `git.cmd` on Windows) that runs the real git by absolute path, at the end of the clean PATH. Node, npm and Pi stay out. The real build and smoke are the `release.yml` jobs on a pull request or dispatch.
 
 ## Known limits
 

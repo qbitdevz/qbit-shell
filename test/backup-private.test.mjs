@@ -49,32 +49,68 @@ test("P2 POSIX: an existing, too-open backups folder (made by an older version) 
   assert.equal(statSync(join(h, "backups")).mode & 0o777, 0o700);
 });
 
-test("P3 makePrivate on win32 restricts the ACL to the current SID: whoami for the SID, then icacls without inheritance", () => {
+/** A fake whoami and icacls over an in-memory ACL per path, enough for makePrivate: list, /inheritance:r, /remove, /grant:r. */
+function fakeWin({ aces = [{ who: "NT AUTHORITY\\SYSTEM", rights: "(I)(OI)(CI)(F)" }, { who: "host\\me", rights: "(I)(OI)(CI)(F)" }], icaclsStatus = {} } = {}) {
+  const acls = new Map();
   const calls = [];
+  const acl = (p) => (acls.has(p) ? acls.get(p) : acls.set(p, aces.map((a) => ({ ...a }))).get(p));
   const run = (cmd, args) => {
     calls.push([cmd, ...args]);
-    return cmd.toLowerCase().includes("whoami") ? { status: 0, stdout: `"host\\me","${SID}"\r\n` } : { status: 0, stdout: "" };
+    if (cmd.toLowerCase().includes("whoami")) return { status: 0, stdout: `"host\\me","${SID}"\r\n` };
+    const [p, op, arg] = args;
+    const status = icaclsStatus[op ?? "list"] ?? 0;
+    if (status !== 0) return { status, stdout: `ACCESS DENIED ${SECRET}` };
+    const list = acl(p);
+    if (op === undefined) return { status: 0, stdout: list.map((a, i) => `${i === 0 ? `${p} ` : " ".repeat(p.length + 1)}${a.who}:${a.rights}`).join("\r\n") + "\r\n\r\nSuccessfully processed 1 files; Failed processing 0 files\r\n" };
+    if (op === "/inheritance:r") acls.set(p, list.filter((a) => !a.rights.startsWith("(I)")));
+    if (op === "/remove") acls.set(p, list.filter((a) => a.who.toLowerCase() !== arg.toLowerCase() && a.who !== arg.replace(/^\*/, "")));
+    if (op === "/grant:r") acls.set(p, [...list.filter((a) => a.who !== "host\\me"), { who: "host\\me", rights: arg.endsWith("(OI)(CI)F") ? "(OI)(CI)(F)" : "(F)" }]);
+    return { status: 0, stdout: "" };
   };
-  const env = { SystemRoot: "C:\\Windows" };
-  makePrivate("C:\\h\\backups", { dir: true, platform: "win32", run, env });
-  const icacls = calls.find((c) => c[0].toLowerCase().endsWith("icacls.exe"));
-  assert.ok(icacls, "icacls runs");
-  assert.match(icacls[0], /^C:\\Windows\\System32\\icacls\.exe$/i, "from System32, not from PATH");
-  assert.deepEqual(icacls.slice(1), ["C:\\h\\backups", "/inheritance:r", "/grant:r", `*${SID}:(OI)(CI)F`, "/Q"]);
-  // a child that inherits from the restricted folder needs no call of its own
-  const before = calls.length;
-  makePrivate("C:\\h\\backups\\x", { dir: true, inherited: true, platform: "win32", run, env });
-  assert.equal(calls.length, before);
+  return { run, calls, acls };
+}
+const env = { SystemRoot: "C:\\Windows" };
+
+test("P3 makePrivate on win32: whoami, icacls without inheritance, every other explicit entry removed, one grant, ACL read back", () => {
+  const f = fakeWin({ aces: [{ who: "BUILTIN\\Users", rights: "(OI)(CI)(R)" }, { who: "NT AUTHORITY\\SYSTEM", rights: "(I)(OI)(CI)(F)" }, { who: "S-1-5-21-9-9-9-500", rights: "(OI)(CI)(F)" }, { who: "host\\me", rights: "(I)(OI)(CI)(F)" }] });
+  makePrivate("C:\\h\\backups", { dir: true, platform: "win32", run: f.run, env });
+  const icacls = f.calls.filter((c) => c[0].toLowerCase().endsWith("icacls.exe"));
+  assert.ok(icacls.every((c) => /^C:\\Windows\\System32\\icacls\.exe$/i.test(c[0])), "from System32, not from PATH");
+  const ops = icacls.map((c) => c.slice(1));
+  assert.deepEqual(ops, [
+    ["C:\\h\\backups", "/inheritance:r", "/Q"],
+    ["C:\\h\\backups"],
+    ["C:\\h\\backups", "/remove", "BUILTIN\\Users", "/Q"],
+    ["C:\\h\\backups", "/remove", "*S-1-5-21-9-9-9-500", "/Q"],
+    ["C:\\h\\backups", "/grant:r", `*${SID}:(OI)(CI)F`, "/Q"],
+    ["C:\\h\\backups"],
+  ]);
+  assert.deepEqual(f.acls.get("C:\\h\\backups"), [{ who: "host\\me", rights: "(OI)(CI)(F)" }]);
 });
 
-test("P4 makePrivate on win32 fails closed: no SID, or icacls failing, throws and never echoes the tool's output", () => {
-  const env = { SystemRoot: "C:\\Windows" };
+test("P3b a child that already carries exactly the user's entry is only read, not rewritten; one that does not is rewritten", () => {
+  const ok = fakeWin({ aces: [{ who: "host\\me", rights: "(I)(F)" }] });
+  makePrivate("C:\\h\\b\\x", { inherited: true, platform: "win32", run: ok.run, env });
+  assert.equal(ok.calls.filter((c) => c[0].toLowerCase().endsWith("icacls.exe")).length, 1);
+  const wide = fakeWin({ aces: [{ who: "host\\me", rights: "(I)(F)" }, { who: "BUILTIN\\Users", rights: "(I)(R)" }] });
+  makePrivate("C:\\h\\b\\y", { inherited: true, platform: "win32", run: wide.run, env });
+  assert.deepEqual(wide.acls.get("C:\\h\\b\\y"), [{ who: "host\\me", rights: "(F)" }]);
+});
+
+test("P4 makePrivate on win32 fails closed: no SID, any icacls step failing, or a result that is not exactly one entry throws, never echoing the tool's output", () => {
   assert.throws(() => makePrivate("C:\\h\\b", { dir: true, platform: "win32", env, run: () => ({ status: 1, stdout: "" }) }), /could not restrict/);
-  const run = (cmd) => (cmd.toLowerCase().includes("whoami") ? { status: 0, stdout: `"a\\b","${SID}"` } : { status: 5, stdout: `ACCESS DENIED ${SECRET}`, stderr: SECRET });
-  assert.throws(
-    () => makePrivate("C:\\h\\b", { dir: true, platform: "win32", env, run }),
-    (e) => !String(e.message).includes(SECRET) && /C:\\h\\b/.test(e.message),
-  );
+  for (const op of ["/inheritance:r", "/remove", "/grant:r", "list"]) {
+    const f = fakeWin({ aces: [{ who: "BUILTIN\Users", rights: "(OI)(CI)(R)" }, { who: "host\me", rights: "(I)(OI)(CI)(F)" }], icaclsStatus: { [op]: 5 } });
+    assert.throws(
+      () => makePrivate("C:\\h\\b", { dir: true, platform: "win32", env, run: f.run }),
+      (e) => !String(e.message).includes(SECRET) && /could not restrict/.test(e.message) && /C:\\h\\b/.test(e.message),
+      op,
+    );
+  }
+  // icacls says it worked but the read-back still shows another entry: the caller must be told
+  const stuck = fakeWin({ aces: [{ who: "BUILTIN\Users", rights: "(OI)(CI)(R)" }] });
+  const run = (cmd, args) => (args[1] === "/remove" ? { status: 0, stdout: "" } : stuck.run(cmd, args));
+  assert.throws(() => makePrivate("C:\\h\\b", { dir: true, platform: "win32", env, run }), /could not restrict/);
 });
 
 test("P5 when the folder cannot be made private nothing is copied", () => {
@@ -108,6 +144,28 @@ test("P6 Windows, for real: the backups folder and a stored file grant access to
     const bySid = spawnSync(join(sys32, "icacls.exe"), [target, "/findsid", `*${sid}`], { encoding: "utf8" });
     assert.equal(bySid.status, 0, `the ACE of the current user is on ${target}\n${bySid.stdout}`);
   }
+});
+
+test("P6b Windows, for real: explicit extra entries (Users read, SYSTEM full) already on the folder are removed, leaving exactly one entry for the user", { skip: !win }, () => {
+  const sys32 = join(process.env.SystemRoot ?? "C:\\Windows", "System32");
+  const icacls = (...args) => spawnSync(join(sys32, "icacls.exe"), args, { encoding: "utf8" });
+  const entries = (path) => icacls(path).stdout.split(/\r?\n/).filter((l) => /:\(/.test(l));
+  const dir = join(home(), "extra");
+  mkdirSync(dir);
+  assert.equal(icacls(dir, "/grant", "*S-1-5-32-545:(OI)(CI)R", "/Q").status, 0);
+  assert.equal(icacls(dir, "/grant", "*S-1-5-18:(OI)(CI)F", "/Q").status, 0);
+  makePrivate(dir, { dir: true });
+  const out = icacls(dir).stdout;
+  assert.equal(entries(dir).length, 1, out);
+  assert.match(entries(dir)[0], /\(F\)/);
+  assert.ok(!/Users|SYSTEM|Administrators|Everyone/i.test(out.replace(dir, "")), out);
+  // a file made later in the folder takes the single entry; a file with an extra explicit entry is tightened
+  writeFileSync(join(dir, "f"), "x");
+  makePrivate(join(dir, "f"), { inherited: true });
+  assert.equal(entries(join(dir, "f")).length, 1);
+  assert.equal(icacls(join(dir, "f"), "/grant", "*S-1-5-32-545:R", "/Q").status, 0);
+  makePrivate(join(dir, "f"), { inherited: true });
+  assert.equal(entries(join(dir, "f")).length, 1, icacls(join(dir, "f")).stdout);
 });
 
 test("P7 the content of models.json and mcp.json is never printed or logged: backup, list, restore and a refused restore", () => {

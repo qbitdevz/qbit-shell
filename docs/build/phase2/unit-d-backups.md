@@ -32,6 +32,11 @@ A backup lives only inside the home it protects, in `<home>/backups/`.
   only the current user can read, change or delete it; SYSTEM, Administrators and Users lose access to that folder (a SYSTEM backup
   tool would not see it). `/T` is not used: it strips the inherited entries of files and would leave them unreadable. Both programs are
   started from System32 by full path, never through `PATH`.
+  `/inheritance:r` drops only the inherited entries: an entry the folder already carries explicitly (found on the GitHub Windows runner,
+  where the P6 test saw 3 entries instead of 1) stays. So `makePrivate` runs `/inheritance:r`, lists the ACL (`icacls <path>`), removes
+  every entry that is not the current user's (`/remove`, by name or `*SID`), grants the user, and **reads the ACL back: it must be exactly
+  one entry, the user's, with full control, or it throws**. A stored file or sub-folder (`inherited: true`) is read back too (one `icacls`
+  call) and is rewritten only if it is not already exactly that, so a copy that did not take the folder's ACL is still tightened.
 - Fail closed: the folder is restricted **before** the first copy is made; if `whoami` or `icacls` fails, `createBackup` throws and
   stores nothing, `backupConfig` returns `{ error }` (the message names the path, never the tools' output or any content).
 - Never printed or logged: `backup list` shows ids, times, reasons and counts; `restore` names relative paths; manifests hold path,
@@ -55,7 +60,7 @@ A backup lives only inside the home it protects, in `<home>/backups/`.
 
 ## Tests
 
-`test/backup.test.mjs` B1 to B15 and `test/backup-private.test.mjs` P1 to P8 (P1, P2: POSIX modes, skipped on Windows; P3, P4: the Windows commands and failing closed, with injected `whoami`/`icacls`, run everywhere; P5: nothing is stored when the folder cannot be restricted; P6: the real ACL on Windows, skipped elsewhere: one entry, the current user, no Everyone/Users/SYSTEM/Administrators; P7: a secret in `models.json` and `mcp.json` never appears in the output of list, list --json, restore or a refused restore; P8: restore keeps mode and content): manifest and ids, no backup when nothing exists, no duplicate, same-millisecond ids,
+`test/backup.test.mjs` B1 to B15 and `test/backup-private.test.mjs` P1 to P8 (P1, P2: POSIX modes, skipped on Windows; P3, P4: the Windows commands and failing closed, with injected `whoami`/`icacls`, run everywhere; P5: nothing is stored when the folder cannot be restricted; P3, P3b, P4 use an in-memory fake `icacls` (explicit extra entries removed, children verified, every step failing, a read-back that still shows another entry); P6: the real ACL on Windows, skipped elsewhere: one entry, the current user, no Everyone/Users/SYSTEM/Administrators; P6b: the real `icacls` on a folder given explicit Users and SYSTEM entries first, and on a file given an extra entry: exactly one entry after `makePrivate`; P7: a secret in `models.json` and `mcp.json` never appears in the output of list, list --json, restore or a refused restore; P8: restore keeps mode and content): manifest and ids, no backup when nothing exists, no duplicate, same-millisecond ids,
 retention and foreign entries left alone, restore round trip and undo, absent-before files, a tampered copy refuses everything,
 bad ids and a manifest path outside the home, credential file and outside paths refused, mode and atomic write, unreadable
 manifests skipped, the sources never spell the credential file name, the covered set is the five files and never the credential file (B13), `backupConfig` returns `{ error }`, the backups folder is `0700` (POSIX;
