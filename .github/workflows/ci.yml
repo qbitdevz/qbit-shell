@@ -1,0 +1,41 @@
+# qbit-shell CI: `npm test` on Linux, macOS and Windows, on each Node major the package supports (engines.node >= 22.19).
+# Free tier: standard GitHub-hosted runners are free and unlimited on PUBLIC repositories
+# (https://docs.github.com/en/actions/reference/runners/github-hosted-runners, checked 2026-11-28).
+# Keep this repository public and keep to the standard labels below; a private repository would draw from a quota.
+# No secrets, a read-only token. `npm ci` installs the pinned Pi and qbit-ai from the lockfile (public, no token needed).
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer run of the same branch or pull request cancels the one it supersedes.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: npm test (${{ matrix.os }}, node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: [22, 24, 26]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - run: node --version
+      - run: npm ci
+      - run: npm test

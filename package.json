@@ -1,0 +1,26 @@
+{
+  "name": "qbit-shell",
+  "version": "0.1.0-alpha.0",
+  "private": true,
+  "description": "qbit-shell: the qbit product on Pi. A launcher that runs its own pinned Pi with the qbit-ai core, in its own home.",
+  "license": "MIT",
+  "author": "qbitdev / Leandro M. Alvarez",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/qbitdevz/qbit-shell.git"
+  },
+  "type": "module",
+  "bin": {
+    "qbit": "bin/qbit.mjs"
+  },
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "1.6.0",
+    "qbit-ai": "git+https://github.com/qbitdevz/qbit-ai.git#322a87839863f43239f192a7b5aeead888a7714e"
+  }
+}
