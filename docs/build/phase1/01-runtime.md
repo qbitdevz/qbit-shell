@@ -1,14 +1,14 @@
 # Phase 1, piece 1: self-contained runtime
 
 Spec chain: `qbit-ai/odd/tasks/product-parity.md` P1 (S2, S5, S7); `qbit-ai/docs/product/product.md` sections 3, 5, 7, 8.2, 9
-(Phase 0b and Phase 1); decisions D45, D48, D49 (personal import removed; no telemetry). Open points: `docs/decisions.md` S1.
+(Phase 0b and Phase 1); decisions D45, D48, D49 (personal import removed; no telemetry). Open points: `docs/decisions.md` S1 and S2.
 
 ## Rule
 
 1. qbit-shell runs **its own Pi**: the exact version in `package.json` (`@earendil-works/pi-coding-agent` 1.6.0, a plain
    dependency, not a peer, not optional), started as `process.execPath <pi cli> -e <qbit-ai root> <arguments>`.
    `bin/` never starts `pi` by name, never looks it up on `PATH`, never uses a shell (`bin/launch.mjs`, `bin/resolve.mjs`).
-2. The qbit-ai core is its own dependency too, pinned to a full commit (`322a878…`, qbit-ai main when Phase 0a ended), loaded
+2. The qbit-ai core is its own dependency too, pinned to a full commit (`96fd791…`: the merge that adds `QBIT_PI_COMMAND` for workers; S1 pinned `322a878…`), loaded
    for the run with `-e` (Pi docs: `docs/cli.md`, `docs/packages.md`).
 3. The home is `~/.qbit-shell/agent` (override `QBIT_HOME`), set as `PI_CODING_AGENT_DIR` for Pi, whatever the caller had
    set. A `QBIT_HOME` inside `~/.pi` is refused. Nothing is read from `~/.pi` or `~/.qbit-ai`; there is no personal-rules
@@ -22,7 +22,12 @@ Spec chain: `qbit-ai/odd/tasks/product-parity.md` P1 (S2, S5, S7); `qbit-ai/docs
 6. `qbit setup` checks: bundled Pi (resolves, starts with `--version` offline, version is the tested one), qbit-ai core,
    node >= 22.19, git (required), qbit-vault (optional), model (optional). Exit 1 only when a required item is missing.
    It writes `qbit-setup.json` in the home. First run of `qbit` does the same and prints it to stderr; later runs are silent.
-7. `qbit --version` (also `-v`, `version`) prints three lines: `qbit-shell <v>`, `qbit-ai <v>`, `pi <v>`.
+7. **Workers start the bundled Pi.** The launcher sets `QBIT_PI_COMMAND` for the Pi child to the JSON array
+   `[process.execPath, <absolute path of the bundled Pi cli>]` (qbit-ai host contract, `docs/build/delegation/01-runner.md`
+   section 3), so a delegated worker never looks `pi` up on PATH. A value the user set is kept only if it is a JSON array of
+   non-empty strings without control characters (what qbit-ai's runner accepts); otherwise it is replaced and one line on stderr
+   says so. Empty counts as unset.
+8. `qbit --version` (also `-v`, `version`) prints three lines: `qbit-shell <v>`, `qbit-ai <v>`, `pi <v>`.
 
 ## Effect
 
@@ -45,26 +50,59 @@ Spec chain: `qbit-ai/odd/tasks/product-parity.md` P1 (S2, S5, S7); `qbit-ai/docs
 | `test/no-spawn-pi.test.mjs` | Phase 1 exit: no file in `bin/` spawns `"pi"`, uses `command: "pi"`, looks `pi` up on PATH, sets a shell option or imports `exec`. The scanner is tested on bad and good samples (comments are ignored). |
 | `test/setup-clean.test.mjs` | Phase 1 exit: `qbit setup` with `pi` removed from PATH, empty HOME/USERPROFILE and QBIT_HOME passes with the bundled Pi; a fs-tracing preload (inherited by the Pi probe) shows no path under `~/.pi`, `~/.qbit-ai`, `~/.qbit-shell` of the temp HOME or the real home was opened; canary files there are untouched and not copied; default home is `<HOME>/.qbit-shell/agent`; missing git gives exit 1. |
 | `test/version.test.mjs` | Phase 1 exit: `qbit --version`, `-v`, `version` print the three versions. |
-| `test/launch.test.mjs` | Home resolution, `~/.pi` refusal, node + Pi cli + `-e` arguments, telemetry defaults and user override, outside `PI_CODING_AGENT_DIR` never wins. |
+| `test/launch.test.mjs` | Home resolution, `~/.pi` refusal, node + Pi cli + `-e` arguments, telemetry defaults and user override, outside `PI_CODING_AGENT_DIR` never wins; `QBIT_PI_COMMAND` in the Pi child's env (set, user value kept when valid, replaced with a note when invalid, empty = unset). |
+| `test/e2e-scripted.test.mjs` | Phase 1 exit, end to end (below). |
 | `test/resolve.test.mjs` | Pi and qbit-ai resolve inside this package's `node_modules`. |
 | `test/setup.test.mjs` | The check logic with injected probes: node floor, tested/untested/dead Pi, required vs optional, model heuristic. |
-| `test/package.test.mjs` | Pins (Pi 1.6.0 exact, qbit-ai full sha over https, no ssh in the lockfile), licence and notices, README status, `.gitattributes`, CI shape, no Gentle/Engram naming in sources. |
+| `test/package.test.mjs` | Pins (Pi 1.6.0 exact, qbit-ai `96fd791…` over https, no ssh in the lockfile), licence and notices, README status, `.gitattributes`, CI shape, no Gentle/Engram naming in sources. |
 
 The tracing test found a real thing while being written: this machine's `PATH` contains `~/.pi/agent/bin`, and the optional
 `qbit-vault` lookup stats every PATH folder. The sandbox now removes the owner's tool folders from PATH (a clean machine has
 none); the lookup itself is a PATH search, not a read of home.
 
+## The end-to-end session (`test/e2e-scripted.test.mjs`, `test/helpers/scripted-provider.mjs`)
+
+No network, no key. A node `http` server on 127.0.0.1 (random port) speaks the OpenAI chat-completions stream and answers each
+request from a script; it is declared as provider `scripted` in a `models.json` inside a temporary `QBIT_HOME` (the form the
+qbit-ai Phase 0 spike proved, `docs/build/phase0/01-phase0.md` 2.5). The sandbox has an empty `HOME`/`USERPROFILE` with canary
+files, a PATH without any `pi`, `PI_OFFLINE=1`, `QBIT_MEMORY=off`, and the fs trace preload (inherited by the worker). The test
+runs `node bin/qbit.mjs --mode rpc --model scripted/scripted-1 --no-skills` in a temporary git folder, sends one `prompt` and
+closes stdin at `agent_end`. The script: `write` without a declaration, then `subagent_run` (explore), then the worker answers, then
+the model ends. The explore worker runs on the scripted model through `delegation.models.explore` in the home's `settings.json`.
+It proves, in about 4 seconds:
+
+1. The session completes (`agent_end`, exit 0, no provider error).
+2. The qbit-ai core (`R01 Read-only by default.`) and its tools are in the system prompt the server receives: `-e` loads qbit-ai.
+3. A guard acts: the first write is refused ("Blocked: call qbit_declare before the first write of this task.") and that text is the
+   tool result in the server's next request; `x.txt` is not written.
+4. A `subagent_run` worker starts with no `pi` on PATH (only `QBIT_PI_COMMAND` can have started it), calls the server once without
+   the core in its prompt, and its report comes back to the main model. With the launcher's `QBIT_PI_COMMAND` line removed the test
+   fails (checked; the session never ends and the 50 s guard kills it).
+5. No path under `~/.pi`, `~/.qbit-ai`, `~/.qbit-shell` (real or temporary home) was opened, nothing else in the real home outside this
+   checkout, the temp folders and node's folder was read, and the canary files are untouched. Two kinds of path are not counted:
+   a PATH search for the optional `qbit-vault`, and Pi's own probe of the folders above the project (`AGENTS.md`, `CLAUDE.md`,
+   `.agents/skills`): where the temp folder is under the real home (Windows) those folders include the owner's home itself.
+
+It runs on every system in CI (`npm test`); nothing is skipped. It needs `git` (already a setup requirement).
+
+## Phase 1 exit status (product.md section 9)
+
+| Item | Status |
+|---|---|
+| A test greps the source and fails on `"pi"` as a command | Met (`no-spawn-pi.test.mjs`). |
+| Pi pinned dependency, qbit-ai pinned | Met (Pi 1.6.0; qbit-ai `96fd791`). |
+| One resolver for the launcher and the workers' setting | Met: the launcher's resolved Pi cli is what `QBIT_PI_COMMAND` carries. |
+| With `pi` absent from PATH, `qbit` with the scripted provider completes a session and a worker run | Met locally on Windows (`e2e-scripted.test.mjs`); **the three-system CI run has not happened**: nothing is pushed. |
+| No file of the owner's is read (empty HOME) | Met in the setup and the e2e tests, with the two uncounted probes above. |
+
+Phase 1 is not called done by inference: the owner approves the exit, after the first green CI run on the three systems.
+
 ## Known limits
 
-- **Workers still start `pi` from PATH.** `extensions/delegation/runner.ts:309` is in qbit-ai (not editable here). Product 3.3
-  proposes a setting that the host provides; it is not built. Until then a delegated worker on a machine without a global `pi`
-  fails. The Phase 1 exit item "a worker run with `pi` absent" is therefore **not met**.
-- **The scripted-provider session is not run.** The exit item "`qbit` with the scripted provider completes a session" needs the
-  provider server that Phase 0a only spiked; not built here. Start-up of the real TUI was exercised only up to Pi's own
-  "no models" notice (`qbit --help`, `qbit list`).
-- The `-e` load of qbit-ai is not proven by a model session here, only by the argument list (unit test) and Pi starting.
+- Workers now start the bundled Pi, but only through `QBIT_PI_COMMAND`; a run outside the launcher (plain `pi -e qbit-ai`) still uses `pi` from PATH.
+- Start-up of the real TUI is exercised only up to Pi's own "no models" notice; the e2e uses RPC mode (what the spike proved), not the TUI.
+- If the worker cannot start, the e2e fails slowly (the 50 s guard), not quickly.
 - `*_API_KEY` is a heuristic for "a model is configured"; providers that use other variables get a hint they do not need.
   The hint prints on every start until a model is found, not only the first.
-- CI has not run: nothing is pushed. `npm ci` was checked locally with `GIT_SSH_COMMAND=false`; macOS and Windows runs of
-  the clean-HOME test are still to be seen. The trace test records `fs` calls made from JavaScript (not module loading, not native code).
+- CI has not run on this branch: nothing is pushed. `npm ci` was checked locally with `GIT_SSH_COMMAND=false` (S1; the new lockfile entry was edited to https the same way); macOS and Linux runs of the clean-HOME and e2e tests are still to be seen. The trace test records `fs` calls made from JavaScript (not module loading, not native code).
 - Pi 1.7.0 exists upstream; the pin stays at the tested 1.6.0 (D49 point 13: a weekly newest-Pi job, not built).

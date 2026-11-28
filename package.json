@@ -21,6 +21,6 @@
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.6.0",
-    "qbit-ai": "git+https://github.com/qbitdevz/qbit-ai.git#322a87839863f43239f192a7b5aeead888a7714e"
+    "qbit-ai": "git+https://github.com/qbitdevz/qbit-ai.git#96fd791942c8dbea6c7259cb22f10cca31d8bd94"
   }
 }
