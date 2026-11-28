@@ -24,7 +24,7 @@ test("B1 createBackup copies existing files, writes a manifest and returns it", 
   assert.equal(m.version, 1);
   assert.equal(m.reason, "test");
   assert.equal(m.createdAt, "2026-11-28T10:11:12.345Z");
-  assert.deepEqual(m.files.map((f) => [f.path, f.existed]), [["settings.json", true], ["AGENTS.md", true], ["qbit-setup.json", false]]);
+  assert.deepEqual(m.files.map((f) => [f.path, f.existed]), [["settings.json", true], ["AGENTS.md", true], ["qbit-setup.json", false], ["models.json", false], ["mcp.json", false]]);
   const dir = join(h, "backups", m.id);
   assert.deepEqual(JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")), m);
   const settings = m.files[0];
@@ -176,26 +176,22 @@ test("B11 listBackups skips unreadable directories; no backups folder gives an e
 });
 
 test("B12 the sources never spell the credential file name", () => {
-  for (const f of ["backup.mjs", "doctor.mjs", "commands.mjs"]) {
+  for (const f of ["backup.mjs", "doctor.mjs", "commands.mjs", "setup.mjs", "launch.mjs", "qbit.mjs", "resolve.mjs"]) {
     const p = join(root, "bin", f);
     assert.ok(existsSync(p), f);
     assert.equal(readFileSync(p, "utf8").includes("auth" + ".json"), false, f);
   }
 });
 
-test("B13 the covered files are exactly settings.json, AGENTS.md and qbit-setup.json (models.json and mcp.json can hold keys)", () => {
+test("B13 the covered files are settings.json, AGENTS.md, qbit-setup.json, models.json and mcp.json (owner decision S4.3), never the credential file", () => {
   const h = home();
-  assert.deepEqual(configFiles(h).map((p) => p.slice(h.length + 1)), ["settings.json", "AGENTS.md", "qbit-setup.json"]);
-  put(h, "models.json", '{"apiKey":"sk-NOT-FOR-BACKUP"}');
-  put(h, "mcp.json", "{}");
-  put(h, "settings.json", "{}");
+  assert.deepEqual(configFiles(h).map((p) => p.slice(h.length + 1)), ["settings.json", "AGENTS.md", "qbit-setup.json", "models.json", "mcp.json"]);
+  assert.ok(!configFiles(h).some((p) => p.toLowerCase().endsWith(CREDENTIAL_NAME)));
+  put(h, "models.json", '{"apiKey":"sk-IN-BACKUP"}');
+  put(h, "mcp.json", '{"token":"tok-IN-BACKUP"}');
   const m = backupConfig({ home: h, reason: "t", now: at("2026-04-01T00:00:00.000Z") }).manifest;
-  assert.ok(m);
-  const all = readdirSync(join(h, "backups", m.id), { recursive: true }).map(String).join("\n");
-  assert.equal(all.includes("models"), false);
-  for (const name of readdirSync(join(h, "backups", m.id, "files"))) {
-    assert.equal(readFileSync(join(h, "backups", m.id, "files", name), "utf8").includes("sk-NOT"), false);
-  }
+  assert.deepEqual(m.files.filter((f) => f.existed).map((f) => f.path), ["models.json", "mcp.json"]);
+  assert.equal(readFileSync(join(h, "backups", m.id, m.files[3].stored), "utf8"), '{"apiKey":"sk-IN-BACKUP"}');
 });
 
 test("B14 backupConfig never throws: a failure comes back as { error }; nothing to protect gives no manifest", () => {

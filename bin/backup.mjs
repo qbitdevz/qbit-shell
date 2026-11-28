@@ -7,10 +7,12 @@
 //   internal/backup/retention.go (ComputeChecksum, DuplicateManifest, Prune)
 // The full notices are in THIRD_PARTY_NOTICES.md. Changed for qbit-shell: a manifest per snapshot, ids, a stored copy
 // per file with a SHA-256, restore that snapshots first and never deletes, a hard limit to files inside the home, a
-// private backups folder, and no file that can hold a key (models.json, mcp.json) in the covered set.
+// private backups folder (0700/0600 on POSIX, the ACL narrowed to the current user on Windows, see private.mjs) and a
+// covered set that includes models.json and mcp.json (owner decision S4.3) because of that.
 import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { makePrivate } from "./private.mjs";
 
 /** Snapshots kept after each new one. */
 export const DEFAULT_KEEP = 20;
@@ -21,9 +23,11 @@ export const CREDENTIAL_NAME = ["auth", "json"].join(".");
 
 /**
  * The config files qbit-shell protects in its home. Pi's own settings are the home's settings.json. models.json and mcp.json
- * are not covered: they can hold API keys or tokens, and a backup must never copy a secret to a second place.
+ * are covered (owner decision S4.3) although they can hold API keys or tokens: the copies live only in the private backups
+ * folder, are never printed or logged, and are never made if the folder cannot be restricted to the user. Pi's credential
+ * file is not covered and is refused by name.
  */
-export const configFiles = (home) => ["settings.json", "AGENTS.md", "qbit-setup.json"].map((name) => join(home, name));
+export const configFiles = (home) => ["settings.json", "AGENTS.md", "qbit-setup.json", "models.json", "mcp.json"].map((name) => join(home, name));
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const toRelative = (home, file) => relative(resolve(home), resolve(file)).split("\\").join("/");
@@ -157,7 +161,7 @@ function prune(home, keep, fs) {
  * protect) or when the newest snapshot holds the same content (no duplicate). Throws for a path outside the home, for Pi's
  * credential file, and when the snapshot cannot be written; callers decide whether that stops their write.
  */
-export function createBackup({ home, paths, reason, now = () => new Date(), keep = DEFAULT_KEEP, fs = nodeFs }) {
+export function createBackup({ home, paths, reason, now = () => new Date(), keep = DEFAULT_KEEP, fs = nodeFs, priv = {} }) {
   const entries = paths.map((file) => {
     if (basename(file).toLowerCase() === CREDENTIAL_NAME) throw new Error(`qbit-shell: ${basename(file)} is a credential file and is never backed up`);
     if (!insideHome(home, file)) throw new Error(`qbit-shell: ${file} is outside the qbit-shell home; backups only cover files inside it`);
@@ -172,17 +176,23 @@ export function createBackup({ home, paths, reason, now = () => new Date(), keep
   const newest = listBackups(home, { fs })[0];
   if (newest && newest.checksum === checksum) return undefined;
   const at = now();
+  // Private first, then written: the root is restricted before any copy exists in it (a failure here stores nothing).
+  fs.mkdirSync(backupsDir(home), { recursive: true, mode: 0o700 });
+  makePrivate(backupsDir(home), { dir: true, fs, ...priv });
   const id = freeId(home, at, fs);
   const dir = join(backupsDir(home), id);
-  fs.mkdirSync(join(dir, "files"), { recursive: true, mode: 0o700 }); // private to the user on POSIX
+  fs.mkdirSync(join(dir, "files"), { recursive: true, mode: 0o700 });
+  for (const d of [dir, join(dir, "files")]) makePrivate(d, { dir: true, inherited: true, fs, ...priv });
   const files = entries.map((e, n) => {
     if (!e.existed) return { path: e.path, existed: false };
     const stored = `files/${n}`;
-    fs.writeFileSync(join(dir, stored), e.bytes);
+    fs.writeFileSync(join(dir, stored), e.bytes, { mode: 0o600 });
+    makePrivate(join(dir, stored), { inherited: true, fs, ...priv });
     return { path: e.path, existed: true, stored, size: e.size, sha256: e.sha256, mode: e.mode };
   });
   const manifest = { version: 1, id, createdAt: at.toISOString(), reason, checksum, files };
-  fs.writeFileSync(join(dir, MANIFEST), JSON.stringify(manifest, null, 2) + "\n");
+  fs.writeFileSync(join(dir, MANIFEST), JSON.stringify(manifest, null, 2) + "\n", { mode: 0o600 });
+  makePrivate(join(dir, MANIFEST), { inherited: true, fs, ...priv });
   prune(home, keep, fs);
   return manifest;
 }
@@ -191,9 +201,9 @@ export function createBackup({ home, paths, reason, now = () => new Date(), keep
  * Snapshot the home's config files before qbit-shell writes one of them. Never throws: a failed snapshot returns
  * `{ error }` so the caller can say so and decide; `manifest` is undefined when there was nothing to protect.
  */
-export function backupConfig({ home, reason, now, keep, fs }) {
+export function backupConfig({ home, reason, now, keep, fs, priv }) {
   try {
-    return { manifest: createBackup({ home, paths: configFiles(home), reason, now, keep, fs }) };
+    return { manifest: createBackup({ home, paths: configFiles(home), reason, now, keep, fs, priv }) };
   } catch (error) {
     return { error: error?.message ?? String(error) };
   }
