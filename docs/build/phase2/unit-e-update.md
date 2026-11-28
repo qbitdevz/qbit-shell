@@ -4,7 +4,8 @@ Part of `00-plan.md`. Spec chain: product.md 5.7 ("Update"), 5.9; D49.7 (one `qb
 never installs by itself), D49.8, D49.13. The held `feat/p1-commands` `update.mjs`, `upgrade.mjs` and `exec.mjs` are **not ported**:
 they update a global Pi through npm owner proofs; this product switches whole releases (plan section 5). Status: **specified, not
 built**. Files: `bin/update.mjs`, `bin/notice.mjs`, small changes in `bin/commands.mjs` and `bin/qbit.mjs`, `test/update.test.mjs`,
-`test/notice.test.mjs`. Choices: S3 points 13, 14, 16.
+`test/notice.test.mjs`. Choices: S3 points 13, 14, 16; the notice is the owner's answer "Un aviso por día al arrancar, con interruptor" (S4.1): once a day at
+start, with a switch (`QBIT_NO_UPDATE_CHECK=1` is specified in S3.13; whether a persistent setting in the home is added is decided when unit e is built), never installs.
 
 ## Rule
 

@@ -68,7 +68,7 @@ Date: 2026-11-28. Status: decided by Opus, pending owner review. Each point take
 2. **`current` is a one-line text file, not a symlink or junction.** Windows symlinks need a privilege and junctions cannot be renamed
    over atomically; a temp file renamed over `current` is atomic on all three. The launcher shim reads it on every start. Each version
    folder has a `NODE` file naming its runtime. `previous` is the same kind of file. Not chosen: symlinks.
-3. **One archive per system** (`linux-x64`, `darwin-arm64`, `win32-x64`, built on the matching free runner) with `npm ci --omit=dev
+3. **One archive per system** (five since S4.2: `win32-x64`, `darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`, each built on the matching free runner) with `npm ci --omit=dev
    --ignore-scripts` from the lockfile. Pi ships prebuilt natives for every system inside one package, so a single archive would work but
    every user downloads all of them. `--ignore-scripts` assumes no dependency needs an install script; the builder fails loudly if a run
    proves otherwise. Not chosen: one universal archive; running install scripts.
@@ -84,7 +84,7 @@ Date: 2026-11-28. Status: decided by Opus, pending owner review. Each point take
 7. **Uninstall keeps `<root>/agent` (sessions, memory, sign-in, backups) unless `--purge`**, as product.md 5.7 says; it deletes only paths
    the ledger lists and names any other file it finds. The self-removal helper (a copy of Node in a temp folder) is the plan; if the first Windows
    CI run shows a leftover, the point is reopened.
-8. **Backups cover `settings.json`, `AGENTS.md` and `qbit-setup.json`; not `models.json` or `mcp.json`** (they can hold keys or tokens; a backup
+8. **Backups cover `settings.json`, `AGENTS.md` and `qbit-setup.json`; not `models.json` or `mcp.json`** (superseded by S4.3: the owner chose to include both, with permissions for the user only) (they can hold keys or tokens; a backup
    would copy a secret to a second place). Pi's credential file is refused by name. Owner point 3 in `00-plan.md`. Not chosen: backing up everything.
    Backups live in `<home>/backups`, not `<root>/backups` as product.md 5.4 drew: `QBIT_HOME` can point anywhere, a restore needs the files it
    protects beside it, and uninstall keeps one folder. Folder mode `0700` on POSIX.
@@ -96,12 +96,11 @@ Date: 2026-11-28. Status: decided by Opus, pending owner review. Each point take
 11. **The `memory` check looks for `qbit-jay`, then the interim tool (`engram`) on PATH, and prints the name it found.** S1.7 said no Engram name in
     this product; the task asks for the optional memory integration to be reported and product.md 5.5 names the interim tool. The name appears
     only when that tool is found; no branding is used. The owner can drop the second name when qbit-jay is ready.
-12. **Doctor never opens or stats Pi's credential file; `login` is always `info`.** Risk found, not fixed (outside this unit): `qbit setup`'s model
-    hint (`modelConfigured`, S1.6) does read that file to see whether it is empty, which the README sentence "never reads them" does not admit.
-    Recommended follow-up: decide by size or presence, or reword.
+12. **Doctor never opens or stats Pi's credential file; `login` is always `info`.** Risk found then: `qbit setup`'s model
+    hint (`modelConfigured`, S1.6) read that file to see whether it was empty. Fixed in S4 (stat only, never opened, tested).
 13. **Update check reads `releases/latest/download/release.json`**, a plain file, not the GitHub API (no rate limit, no token). The start-up notice
     is on by default, at most one line per 24 hours, from a cached result refreshed by a detached child that never delays start; off with
-    `QBIT_NO_UPDATE_CHECK=1`; sends no custom header. Owner point 1. Not chosen: asking at every start; installing by itself (D49.7 forbids it).
+    `QBIT_NO_UPDATE_CHECK=1`; sends no custom header. Owner point 1, confirmed in S4.1. Not chosen: asking at every start; installing by itself (D49.7 forbids it).
 14. **Two versions are kept: current and previous.** Rollback is a pointer swap, offline. Older versions and unused runtimes are deleted only when
     the ledger lists them. product.md 5.7 said "previous and one more"; one is enough for an undo and halves the disk use.
 15. **The install scripts are two sub-units (b1 `install.sh` with the shared contract, b2 `install.ps1`)** because together they pass 800 lines. Re-running
@@ -112,3 +111,51 @@ Date: 2026-11-28. Status: decided by Opus, pending owner review. Each point take
     owner publishes: mark `v0.1.0` as a normal release (the first one, after the approvals of `00-plan.md` point 4).
 18. **`doctor` and `backup` live in `bin/commands.mjs`**, separate from `setup.mjs`, and run before the launcher creates the home, so they work with a
     broken Pi or core and create nothing. The held `exec.mjs`, `update.mjs`, `upgrade.mjs` are not ported (global Pi, npm owner proofs, two commands).
+
+## S4. Phase 2: the owner's answers to the four open points
+
+Date: 2026-11-28. Status: **decided by the owner** (answers recorded verbatim, the way he gave them). These replace the
+recommended options of S3 where they differ; the affected points of S3 carry a pointer to this entry. Specification:
+`docs/build/phase2/00-plan.md` section 6 and `unit-a` to `unit-f`.
+
+1. **Update notice.** Owner: "Un aviso por día al arrancar, con interruptor". Once a day at start, with a switch to turn it off; it
+   never installs by itself (D49.7). This is the behaviour already specified in S3.13 (at most one line per 24 hours, cached
+   result, off with `QBIT_NO_UPDATE_CHECK=1`); S3.13 stands, now confirmed. Unit e keeps it; the switch is documented in the README
+   when unit e is built.
+2. **First systems.** Owner: "También Mac Intel y Linux ARM". Five targets: `win32-x64`, `darwin-arm64`, `darwin-x64`,
+   `linux-x64`, `linux-arm64`. Replaces the three of S3.3. Free runners for each, checked live on 2026-11-28 (all five exist for
+   public repositories; none needs a paid plan or a larger-runner subscription):
+
+   | Target | Label | Source |
+   |---|---|---|
+   | win32-x64 | `windows-latest` | github/docs `data/reusables/actions/supported-github-runners.md`, table "Standard runners for public repositories" (renders at docs.github.com "GitHub-hosted runners") |
+   | darwin-arm64 | `macos-latest` (also `macos-15`, `macos-26`) | same table, macOS arm64, 3 cores (M1) |
+   | darwin-x64 | `macos-15-intel` (also `macos-26-intel`) | same table, macOS Intel, 4 cores; also actions/runner-images README, rows "macOS 15" and "macOS 26", x64 |
+   | linux-x64 | `ubuntu-latest` | same table |
+   | linux-arm64 | `ubuntu-24.04-arm` (also `ubuntu-22.04-arm`, `ubuntu-26.04-arm`) | same table, Linux arm64; actions/runner-images README, "Ubuntu 24.04 Arm64" |
+
+   The same page says "Use of the standard GitHub-hosted runners is free and unlimited on public repositories." Last change of
+   that file found: commit `524f421` of 2026-11-16 (github/docs). Every target has a free runner, so every target is built and
+   smoke-tested on its own system, with nothing emulated. Two things to watch, written down because no date is published for them:
+   the Intel Mac runner exists only for the two macOS images that still carry an Intel label (15 and 26, actions/runner-images
+   README), and no retirement date was found for them (not verified further), so `darwin-x64` is the target most likely to
+   lose its free runner; and Node's own
+   `darwin-x64` binary exists for the pinned 24.22.3 (nodejs.org `SHASUMS256.txt`) but a future Node major may drop it. If either
+   happens, `darwin-x64` is built on `macos-latest` (arm64) with `--os`/`--cpu` set for npm and tested under Rosetta, or dropped
+   with a note in the release; this is not needed today. Windows ARM stays out (not asked; its runner `windows-11-arm` exists).
+3. **Backups of `models.json` and `mcp.json`.** Owner: "Sí, con permisos solo para tu usuario". Included. The backup folder and
+   every file in it are readable only by the user: `0700` folders and `0600` files on POSIX; on Windows the ACL of the backups
+   folder is rewritten with `icacls` (inheritance removed, one entry: full control for the current user's SID, inherited by
+   everything below), which also drops SYSTEM, Administrators and Users on that folder. If the folder cannot be restricted,
+   nothing is copied (the error names the path, never content). The content is never printed or logged: `backup list` shows ids,
+   times, reasons and counts; `restore` names paths; manifests hold sizes and SHA-256 only. Replaces S3.8 for these two files;
+   Pi's credential file is still refused by name and never backed up. Implemented in `bin/private.mjs` and `bin/backup.mjs`.
+4. **First public release.** Owner: "Con el CI verde y una prueba a mano por sistema". The owner approves publishing once CI is
+   green and one manual run per system has been done. The workflow creates a **draft release only** (S3.5 stands); it never
+   publishes, never marks a release latest, and no tag or release is created by the build work. The manual runs are five
+   (one per target); their results go in the release note, which the draft carries as a checklist.
+
+Also in this change (not an owner choice, a fix the owner's standing rule required): `qbit setup`'s model hint no longer opens
+Pi's credential file. S3.12 and S1.6 said it read the file to see whether it was empty, which broke "qbit never reads, copies or
+prints credential files". It now decides by `stat` (a file larger than an empty object counts), never opens the file, and a test
+(`test/credentials.test.mjs`) fails if any code path opens it. The hint is still only a hint: Pi owns login.

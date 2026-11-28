@@ -26,7 +26,7 @@ no parameters can be passed, so `QBIT_DRY_RUN=1`, `QBIT_VERSION`, `QBIT_NO_MODIF
 
 ## Steps, in this order
 
-1. **Platform.** Linux, macOS, WSL, Windows; `x64` or `arm64` -> the asset name; a system without an archive stops and says so.
+1. **Platform.** Linux, macOS, WSL, Windows; `x64` or `arm64` -> the asset name; five archives exist (`win32-x64`, `darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`, S4.2); any other system (for example Windows on ARM) stops and says so.
 2. **Release.** Fetch `release.json` and `SHA256SUMS` from `releases/latest/download/` (or `download/v<version>/`). No release
    at that address says so (a repository with only draft or pre-releases has no `latest`).
 3. **Archive.** Download to a private temp folder, compare its SHA-256 with `SHA256SUMS`; mismatch deletes it and stops.
