@@ -112,13 +112,19 @@ export async function download(url, { fetchFn = fetch, attempts = 4, timeoutMs =
   let last = "";
   for (let attempt = 1; attempt <= attempts; attempt++) {
     if (attempt > 1 && delayMs > 0) await new Promise((r) => setTimeout(r, delayMs * 2 ** (attempt - 2)));
+    // A plain timer, not AbortSignal.timeout: that one does not keep the process alive, so a stalled fetch with
+    // no open handle (Node 22) would let the event loop end before the timeout fires.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(new DOMException("timed out", "TimeoutError")), timeoutMs);
     try {
-      const res = await fetchFn(url, { signal: AbortSignal.timeout(timeoutMs) });
+      const res = await fetchFn(url, { signal: controller.signal });
       if (res.ok) return Buffer.from(await res.arrayBuffer());
       last = `answered ${res.status}`;
       if (res.status !== 408 && res.status !== 429 && res.status < 500) break;
     } catch (error) {
       last = error?.name === "TimeoutError" || error?.name === "AbortError" ? `timed out after ${timeoutMs} ms` : `failed: ${error?.message ?? error}`;
+    } finally {
+      clearTimeout(timer);
     }
   }
   fail(`${url} ${last}`);
