@@ -159,3 +159,20 @@ Also in this change (not an owner choice, a fix the owner's standing rule requir
 Pi's credential file. S3.12 and S1.6 said it read the file to see whether it was empty, which broke "qbit never reads, copies or
 prints credential files". It now decides by `stat` (a file larger than an empty object counts), never opens the file, and a test
 (`test/credentials.test.mjs`) fails if any code path opens it. The hint is still only a hint: Pi owns login.
+
+## S6. TUI direction and visual choices (decided by the owner)
+
+Date: 2026-11-28. Status: decided by the owner on the artboards in `design/tui/` (branch `design/tui`).
+
+1. Direction: "1. Riel lateral" (`design/tui/01-ledger-rail.html`): a right rail at 140+ columns with
+   tasks, workers, jobs, changes and usage; folds into one summary row below 100 columns. This artboard
+   is the specification for the TUI.
+2. UI language: "Español con voseo desde la primera versión"; English is an option in settings.
+3. Theme: "Siempre oscuro, claro a elección" (dark default, light opt-in).
+4. Error and warning colors: "Sí, usalos" — #FF6B6B / #FFC857 dark, #C62828 / #8A5A00 light, as in
+   `design/system.md`.
+5. Not yet decided, the designer's recommended defaults stand until the owner says otherwise: bit0
+   below 60 columns keeps the name and drops the sprite; without truecolor the gradient falls back to
+   three bands, plain cyan on 16 colors.
+6. The mock repository name `qbitdev/qbit-shell` in the artboards is a typo for `qbitdevz/qbit-shell`.
+

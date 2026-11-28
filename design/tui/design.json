@@ -1,0 +1,27 @@
+{
+  "title": "qbit-shell TUI",
+  "brief": "Terminal UI for qbit-shell with the qbitdev identity: banner, theme, status bar, changes and tasks, live worker view, usage and cost, background jobs, notice cards. Three compositions, each covering idle, working, waiting for your OK, worker running, error, no model, narrow and wide.",
+  "artboards": [
+    {
+      "file": "01-ledger-rail.html",
+      "title": "Ledger rail",
+      "tradeoff": "Everything live stays on screen: a right rail at 140+ columns lists tasks, workers, jobs, changes and usage, and the same facts fold into one summary row below 100 columns.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "02-status-band.html",
+      "title": "Status band",
+      "tradeoff": "One layout at every width: no rail, no breakpoint.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "03-ok-focus.html",
+      "title": "Focus on your OK",
+      "tradeoff": "Built around one question: is the agent waiting for me? A single \"now\" line is always first; when the agent needs an OK the transcript recedes and a decision sheet with bit0 takes the center, with the three facts you need to decide (what runs, what changed, what it costs) next to it.",
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}
