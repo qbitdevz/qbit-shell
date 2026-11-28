@@ -16,7 +16,7 @@
 // It then runs `qbit --version` and `qbit setup` from the unpacked archive and checks their output and exit codes.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -52,14 +52,32 @@ export function cleanPath(path) {
     .join(delimiter);
 }
 
-/** The environment the archive runs in. `base` is the runner's environment. */
-export function smokeEnv({ base, nodeDir, home }) {
+/**
+ * `cleanPath` drops a folder that holds node or npm, and with it a `git` that lives there (Homebrew puts them together).
+ * When the runner has a git and the clean PATH would not, this writes a folder `<work>/gitbin` with only a `git` shim that
+ * runs that git by its absolute path, and returns the folder (to pass to `smokeEnv` as `gitDir`); otherwise undefined.
+ */
+export function gitDirFor({ basePath, work }) {
+  const real = which("git", basePath);
+  if (!real || which("git", cleanPath(basePath))) return undefined;
+  const dir = join(work, "gitbin");
+  mkdirSync(dir, { recursive: true });
+  if (process.platform === "win32") writeFileSync(join(dir, "git.cmd"), `@"${real}" %*\r\n`);
+  else {
+    writeFileSync(join(dir, "git"), `#!/bin/sh\nexec '${real.replaceAll("'", "'\\''")}' "$@"\n`);
+    chmodSync(join(dir, "git"), 0o755);
+  }
+  return dir;
+}
+
+/** The environment the archive runs in. `base` is the runner's environment; `gitDir` comes from `gitDirFor`. */
+export function smokeEnv({ base, nodeDir, home, gitDir }) {
   const env = {};
   for (const [key, value] of Object.entries(base)) {
     if (/^(path|node_options|node_path)$/i.test(key) || /^npm_/i.test(key) || /^(pi|qbit)_/i.test(key)) continue;
     env[key] = value;
   }
-  const path = [nodeDir, ...cleanPath(base.PATH ?? base.Path ?? "").split(delimiter).filter(Boolean)].join(delimiter);
+  const path = [nodeDir, ...cleanPath(base.PATH ?? base.Path ?? "").split(delimiter).filter(Boolean), ...(gitDir ? [gitDir] : [])].join(delimiter);
   env.PATH = path;
   if (process.platform === "win32") env.Path = path;
   env.HOME = home;
@@ -85,10 +103,25 @@ function unpack(archive, dest) {
   if (r.error || r.status !== 0) fail(`could not unpack ${basename(archive)}: ${r.error?.message ?? r.stderr}`);
 }
 
-async function download(url) {
-  const res = await fetch(url);
-  if (!res.ok) fail(`${url} answered ${res.status}`);
-  return Buffer.from(await res.arrayBuffer());
+/**
+ * GET `url` with a timeout per attempt and a bounded number of attempts. A network error, a timeout, a 408/429 and a 5xx are
+ * tried again after a growing pause; any other answer (a 404 for a wrong URL) fails at once. `fetchFn`, `attempts`,
+ * `timeoutMs` and `delayMs` are test seams.
+ */
+export async function download(url, { fetchFn = fetch, attempts = 4, timeoutMs = 120_000, delayMs = 2_000 } = {}) {
+  let last = "";
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    if (attempt > 1 && delayMs > 0) await new Promise((r) => setTimeout(r, delayMs * 2 ** (attempt - 2)));
+    try {
+      const res = await fetchFn(url, { signal: AbortSignal.timeout(timeoutMs) });
+      if (res.ok) return Buffer.from(await res.arrayBuffer());
+      last = `answered ${res.status}`;
+      if (res.status !== 408 && res.status !== 429 && res.status < 500) break;
+    } catch (error) {
+      last = error?.name === "TimeoutError" || error?.name === "AbortError" ? `timed out after ${timeoutMs} ms` : `failed: ${error?.message ?? error}`;
+    }
+  }
+  fail(`${url} ${last}`);
 }
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -134,7 +167,9 @@ export async function smoke({ archive, work, platform = `${process.platform}-${p
 
   const home = join(work, "home");
   mkdirSync(home, { recursive: true });
-  const env = smokeEnv({ base, nodeDir, home });
+  const gitDir = gitDirFor({ basePath: base.PATH ?? base.Path ?? "", work });
+  if (gitDir) console.log(`git shares a folder with node or npm on the runner's PATH; it is reached through ${gitDir}`);
+  const env = smokeEnv({ base, nodeDir, home, gitDir });
   if (which("node", env.PATH) !== node) fail(`the node found on the clean PATH is ${which("node", env.PATH)}, not the private one`);
   if (which("pi", env.PATH)) fail(`pi is reachable on the clean PATH: ${which("pi", env.PATH)}`);
   // The private Node distribution carries its own npm; any other npm or npx on PATH is a leak.
@@ -158,7 +193,8 @@ export function pickArchive(dist, platform) {
   return join(dist, found[0]);
 }
 
-function parseArgs(argv) {
+/** `--key value` pairs only. */
+export function parseArgs(argv) {
   const args = {};
   for (let i = 0; i < argv.length; i += 2) {
     if (!argv[i].startsWith("--") || argv[i + 1] === undefined) fail(`bad arguments near ${argv[i]}`);
