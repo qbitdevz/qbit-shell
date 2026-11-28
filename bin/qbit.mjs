@@ -42,6 +42,7 @@ const launchResult = attempt(() => buildLaunch({ env: process.env, argv, userHom
 if (launchResult.error) fail(launchResult.error);
 const launch = launchResult.value;
 mkdirSync(launch.home, { recursive: true });
+for (const line of launch.notes) console.error(line);
 
 // First run (or `qbit setup`): checks, record, summary. Later runs print nothing from setup.
 const setup = runSetup({

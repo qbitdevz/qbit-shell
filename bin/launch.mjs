@@ -21,6 +21,31 @@ export function piEnv(env, home) {
   return { PI_TELEMETRY: "0", PI_SKIP_VERSION_CHECK: "1", ...env, PI_CODING_AGENT_DIR: home };
 }
 
+/** True when `raw` is what qbit-ai's runner accepts: a JSON array of non-empty strings without CR, LF or NUL. */
+export function validPiCommand(raw) {
+  try {
+    const v = JSON.parse(raw);
+    return Array.isArray(v) && v.length > 0 && v.every((s) => typeof s === "string" && s !== "" && !/\p{Cc}/u.test(s));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * `QBIT_PI_COMMAND` (qbit-ai's host contract, docs/build/delegation/01-runner.md section 3): the Pi command delegated
+ * workers start, so they run the bundled Pi and never look `pi` up on PATH. A value the user set is kept only when valid;
+ * otherwise it is replaced and one line (in `notes`) says so. Empty counts as unset.
+ */
+function piCommand(env, piCli) {
+  const own = env.QBIT_PI_COMMAND;
+  if (own === undefined || own === "") return { value: JSON.stringify([process.execPath, piCli]), notes: [] };
+  if (validPiCommand(own)) return { value: own, notes: [] };
+  return {
+    value: JSON.stringify([process.execPath, piCli]),
+    notes: ["qbit-shell: QBIT_PI_COMMAND in the environment is not a JSON array of non-empty strings; using the bundled Pi instead."],
+  };
+}
+
 /**
  * `node <pi cli> -e <qbit-ai root> <user arguments>`. `piCli` and `qbitAiRoot` come from resolve.mjs (our own
  * dependencies); the command is the node that runs the launcher, so no `pi` is looked up and no shell is used.
@@ -28,10 +53,12 @@ export function piEnv(env, home) {
  */
 export function buildLaunch({ env, argv, userHome, piCli, qbitAiRoot }) {
   const home = resolveHome(env, userHome);
+  const pi = piCommand(env, piCli);
   return {
     command: process.execPath,
     args: [piCli, "-e", qbitAiRoot, ...argv],
-    env: piEnv(env, home),
+    env: { ...piEnv(env, home), QBIT_PI_COMMAND: pi.value },
     home,
+    notes: pi.notes,
   };
 }

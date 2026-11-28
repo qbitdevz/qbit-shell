@@ -33,5 +33,25 @@ Specification: `docs/build/phase1/01-runtime.md`.
 10. **Owner's folders in the clean-HOME test.** The sandbox PATH drops folders that hold `pi` and folders inside the real
     `~/.pi`, `~/.qbit-ai`, `~/.qbit-shell`; the trace preload covers the launcher and the Pi probe.
 
-Not done, left open for the owner or the next piece: the workers' Pi-command setting (qbit-ai side, `runner.ts:309`); the
-scripted-provider session and worker run of the Phase 1 exit; a first CI run on the three systems.
+Resolved in S2: the workers' Pi-command setting and the scripted-provider session. Still open: a first CI run on the three systems.
+
+## S2. Phase 1 exit: workers and the scripted session
+
+Date: 2026-11-28. Status: decided by Opus, pending owner review. Each point takes the recommended option.
+Specification: `docs/build/phase1/01-runtime.md`.
+
+1. **qbit-ai is pinned to `96fd791942c8dbea6c7259cb22f10cca31d8bd94`** (the merge of `fix/worker-pi`, which adds `QBIT_PI_COMMAND`), same
+   https form as S1.1. `npm install` writes the `git+ssh` address into the lockfile again; the entry is edited to `git+https`
+   by hand and the existing test (no ssh in the lockfile) guards it. Anyone who runs `npm install` must repeat the edit.
+2. **`QBIT_PI_COMMAND` is set by the launcher for the Pi child** to `[process.execPath, <bundled Pi cli>]`, JSON. A user-set value
+   is kept only when it is what qbit-ai's runner accepts (JSON array of non-empty strings, no control characters), not merely
+   valid JSON: a valid-JSON value of another shape (`{}`, `"pi"`) would make every delegation refuse, so it is replaced. The
+   replacement prints one line on stderr. An empty value counts as unset, silently. Not chosen: always overwriting (it would
+   silently drop a deliberate override); keeping any valid JSON.
+3. **The end-to-end session runs in RPC mode**, as the Phase 0 spike did, with the worker model set through `delegation.models.explore`
+   in the home's `settings.json` (the worker defaults to a Claude model id that the scripted server does not serve). Not chosen: print mode (unproven).
+4. **No skip on any system.** The test needs only node, git and loopback, all on the CI runners. Not chosen: skipping on Windows or macOS.
+5. **The "no owner file is read" check excludes two kinds of probe**: a PATH search for `qbit-vault`, and Pi's own probe of
+   the folders above the project for `AGENTS.md`, `CLAUDE.md` and `.agents/skills`. Without the second, the test fails on
+   Windows because the temp folder is under the owner's profile. Not chosen: moving the sandbox outside the profile (not possible
+   with the system temp folder on Windows).

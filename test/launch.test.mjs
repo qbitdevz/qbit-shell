@@ -43,3 +43,32 @@ test("a PI_CODING_AGENT_DIR from outside never wins over the qbit-shell home", (
   const l = buildLaunch({ ...base, env: { PI_CODING_AGENT_DIR: join(userHome, ".pi", "agent") }, argv: [] });
   assert.equal(l.env.PI_CODING_AGENT_DIR, join(userHome, ".qbit-shell", "agent"));
 });
+
+test("the Pi child gets QBIT_PI_COMMAND: [node, bundled Pi cli] as a JSON array, so workers start the bundled Pi", () => {
+  const l = buildLaunch({ ...base, env: {}, argv: [] });
+  assert.deepEqual(JSON.parse(l.env.QBIT_PI_COMMAND), [process.execPath, base.piCli]);
+  assert.deepEqual(l.notes, []);
+});
+
+test("a valid QBIT_PI_COMMAND the user set is kept", () => {
+  const mine = JSON.stringify(["/opt/node", "/opt/pi/cli.js"]);
+  const l = buildLaunch({ ...base, env: { QBIT_PI_COMMAND: mine }, argv: [] });
+  assert.equal(l.env.QBIT_PI_COMMAND, mine);
+  assert.deepEqual(l.notes, []);
+});
+
+test("an invalid QBIT_PI_COMMAND is replaced and one line says so (triangulation)", () => {
+  for (const bad of ["pi", "not json", "{}", "[]", '["node", ""]', "[1]", '["a\\nb"]', "null"]) {
+    const l = buildLaunch({ ...base, env: { QBIT_PI_COMMAND: bad }, argv: [] });
+    assert.deepEqual(JSON.parse(l.env.QBIT_PI_COMMAND), [process.execPath, base.piCli], bad);
+    assert.equal(l.notes.length, 1, bad);
+    assert.match(l.notes[0], /QBIT_PI_COMMAND/);
+    assert.ok(!l.notes[0].includes("\n"));
+  }
+});
+
+test("an empty QBIT_PI_COMMAND counts as unset: replaced, no note", () => {
+  const l = buildLaunch({ ...base, env: { QBIT_PI_COMMAND: "" }, argv: [] });
+  assert.deepEqual(JSON.parse(l.env.QBIT_PI_COMMAND), [process.execPath, base.piCli]);
+  assert.deepEqual(l.notes, []);
+});

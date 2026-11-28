@@ -7,7 +7,7 @@ import { root } from "./helpers/env.mjs";
 
 const read = (f) => readFileSync(join(root, f), "utf8");
 const pkg = JSON.parse(read("package.json"));
-const SHA = "322a87839863f43239f192a7b5aeead888a7714e";
+const SHA = "96fd791942c8dbea6c7259cb22f10cca31d8bd94";
 
 test("manifest: name, bin, engines, test script", () => {
   assert.equal(pkg.name, "qbit-shell");
