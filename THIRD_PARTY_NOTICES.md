@@ -22,6 +22,8 @@ The ports are planned in qbit-ai's decision D45; the full port map is `docs/buil
   `extensions/ui/status-bar.ts` from `lib/shell-bar.ts` (the staged fit: try the richest variant of the row, drop the long pieces in a fixed order,
   keep context and cost last) and `lib/shell-gauge.ts` (gauge arithmetic: cells = round(percent / 100 x 8), warning from 80 percent, error from 95);
   Its glyphs, state names, colors, OSC 7501 record and tps policy are not used.
+- TUI part d2 (the card renderer, banner, recent sessions and no-model screen) takes nothing from gentle-shell: `extensions/ui/card.ts` is written from the artboard's own generator
+  (`design/tui/_src`), and `lib/shell-card.ts`, which the plan lists for unit c, was not read. No notice is owed for those files.
 
 ## gentle-ai 5.1.0
 

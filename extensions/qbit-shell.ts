@@ -11,6 +11,8 @@ import { createBus, type Bus } from "./state/bus.ts";
 import { loadSettings, saveSettings, type Settings } from "./state/store.ts";
 import { createAccent, type AccentArbiter } from "./ui/accent.ts";
 import { chromeUnit, type ChromeData } from "./ui/chrome.ts";
+import type { Hook } from "./ui/editor.ts";
+import { headerUnit } from "./ui/header.ts";
 import { detectDepth } from "./ui/depth.ts";
 import { resolveTheme, type ThemeChoice } from "./ui/theme.ts";
 
@@ -24,6 +26,8 @@ export interface Deps {
   themeChoice?: ThemeChoice;
   /** The plain values the status bar and the rule row draw; set by the chrome unit (d1), whose slots units b1 and b2 fill. */
   chrome?: ChromeData;
+  /** Key and decoration hooks of the one editor class; units push theirs at registration and the chrome unit hands them to the editor. */
+  editorHooks: Hook[];
 }
 export interface Unit { name: string; register(pi: ExtensionAPI, deps: Deps): void }
 
@@ -71,8 +75,8 @@ const themeUnit: Unit = {
   },
 };
 
-/** One line per later unit when it exists (unit d1 is the status bar, the rule row and the editor; b, c, f and the others follow). */
-const LATER_UNITS: readonly Unit[] = [chromeUnit];
+/** One line per later unit when it exists (unit d1 is the status bar, the rule row and the editor, d2 the banner and the no-model screen; b, c, f and the others follow). */
+const LATER_UNITS: readonly Unit[] = [chromeUnit, headerUnit];
 
 export function createShell(pi: ExtensionAPI, { home, env = process.env, units = LATER_UNITS }: { home: string; env?: Env; units?: readonly Unit[] }): Deps {
   const settings: Deps["settings"] = {
@@ -80,7 +84,7 @@ export function createShell(pi: ExtensionAPI, { home, env = process.env, units =
     reload() { const r = loadSettings(home); settings.current = r.settings; settings.warn = r.warn; },
     save(patch) { const r = saveSettings(home, patch); if (r.ok) { settings.current = r.settings; deps.bus.publish({ language: r.settings.language, mode: r.settings.permissionMode }); } return r; },
   };
-  const deps: Deps = { home, env, bus: createBus(), accent: createAccent(), settings };
+  const deps: Deps = { home, env, bus: createBus(), accent: createAccent(), settings, editorHooks: [] };
   bindLanguage(() => settings.current.language); // every t() reads the store at call time
   registerUnits(pi, deps, [stateUnit, themeUnit, ...units]);
   return deps;

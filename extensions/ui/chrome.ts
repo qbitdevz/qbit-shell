@@ -94,7 +94,11 @@ export const chromeUnit: Unit = {
         ctx.ui.setWidget("qbit-rule", () => ({ render: (width: number) => [chrome.ruleLine(width)], invalidate() {} }), { placement: "aboveEditor" });
       };
       if (ctx.ui.getEditorComponent()) asWidget();
-      else ctx.ui.setEditorComponent((tui, theme, keybindings) => new QbitEditor(tui, theme, keybindings, chrome.view, asWidget));
+      else ctx.ui.setEditorComponent((tui, theme, keybindings) => {
+        const editor = new QbitEditor(tui, theme, keybindings, chrome.view, asWidget);
+        for (const hook of deps.editorHooks) editor.addHook(hook); // history, Vim and the idle screen's resume keys
+        return editor;
+      });
     });
     pi.on("agent_start", () => { machine.agentStart(); });
     pi.on("agent_end", (_event: unknown, ctx: ExtensionContext) => { machine.agentEnd(); refresh(ctx); });

@@ -190,3 +190,34 @@ Model-facing bytes: 0. Reads: at most 8 files, 64 KiB each for titles, up to 1 M
 - Recent sessions are this project only; a global list is `/resume` of Pi.
 - A session file larger than 1 MiB shows its title and no cost; the number on the artboard is shown only when true.
 - The banner is drawn from the system's characters; terminals with a font where `▔` and `▁` do not align show a ragged mark (the font recommendation of the system applies).
+
+## Built (d2, branch `feat/tui-d2`, not committed)
+
+Files: `extensions/ui/{card,banner,recent,header}.ts` (117, 22, 63 and 129 lines: 331 of the 330 estimated). `qbit-shell.ts` gains `deps.editorHooks` and loads `headerUnit`; `chrome.ts` hands those hooks
+to the editor it installs; `editor.ts` passes the editor to `onKey(data, editor)`, so a hook can read the draft; `style.ts` gains `on` (text role over another token: the primary chip is `--bg` on `--accent`) and
+`gradient(..., { at })` (a one-cell edge of the mark takes its own gradient step). Catalog keys `recent.none`, `resume.desc`, `resume.refused`. Tests D22 to D34 are in `test/tui/{card,banner,recent,resume}.test.mjs`
+(the card goldens C1 to C8 moved here, as the plan says), plus `N1`/`N2` (no credential file is touched) and four small tests on `style`, `editor`, `i18n` and `skeleton`. They are about 600 lines against the 300 estimated:
+the fixtures, the session files and the trace subprocess cost more than the estimate allowed. The idle and no-model frames at 150, 80 and 44 equal the goldens by role grid; a mutation (a one-space shift of the wordmark, another
+edge color for the no-model card) makes D22, D23 and C1 fail.
+
+Where the artboard and the text above disagree, the artboard (the specification, S6.1) was followed; the owner decides if the text should change:
+
+- The no-model card's edge is `--warn`, not bold, with the title in `--text` bold (the golden), not kind `info` with an `--accent` edge. Only the wordmark is the strong accent there, which also keeps A16.
+- The card is left-aligned after the screen's margin (2 cells, 1 on the phone), not centered; its box is at most 96 cells, and 72 for the no-model card (`CardSpec.max`). The verb column is the longest verb plus two
+  (6 in English, as the golden; the plan's four cells would not hold `goes` and `size` as drawn).
+- The hint row under the sessions is the artboard's `hint.idle`, which does not mention `tab` and `enter`; the selection is visible (`▸`) but nothing on screen says that `enter` resumes it.
+- The wide tier: the header draws in the pane Pi gives it. At 150 columns with the rail (unit b1) that pane is 110, so D22 compares the first 110 columns; the rail's empty sections (columns 111 to 150 of the golden) are b1's.
+- The first user message ends the banner through `message_end` of a user message, not `input` as the text says: a2's guard test forbids an `input` handler (it "could change what the model sees"); `message_end` is already listened to.
+- `SessionManager.list(cwd)` is documented for extensions (`extensions.md`), but it streams every line of every file of the project and returns no cost, so the bounded scan the text names as the alternative is used. A session's date
+  is its file's modification time.
+
+No model: the screen decides from what Pi reports. The chrome unit's state machine derives `nomodel` from `ctx.model` and the `model_select` event; the header reads `bus.phase` and has no other source. No path is built to a credential file and
+nothing is stat'ed, opened or read: `N2` runs the unit under the fs trace with a canary credential file in the home and finds no entry for it (`N1` shows the trace would have caught a stat). Limit: when Pi has a login but no model
+selected, `ctx.model` is empty and the card still says `/login` first; the first step is then redundant, never wrong.
+
+Data gaps, named, not faked: the version is the shell's `package.json` (`0.1.0-alpha.0`; the artboard's `v0.3.0` is mock data) and is not drawn when that file cannot be read; a session's cost is shown only for a file read whole (up to
+1 MiB) and with at least one priced assistant message (`$0.00` for subscription logins, as in d1); `/qbit:resume` is registered but is not in a palette yet (unit f1 builds it, group Session); the rail beside the banner (b1).
+
+Not run: the Playwright look at 1440 and 390 px (D35, `scripts/visual-report.mjs` is outside this part's files) and a real terminal. Not verified against a running Pi 1.6.0: that `setHeader` content sits where the artboard's first rows
+are (the golden starts the banner on its third row, two blank rows from the top), that `sendUserMessage("/qbit:resume ...", { expandPromptTemplates: true })` from a key handler dispatches the command (documented, tested with a fake), and
+that `tab` and `enter` reach `QbitEditor.handleInput` before Pi's own autocomplete on an empty draft.

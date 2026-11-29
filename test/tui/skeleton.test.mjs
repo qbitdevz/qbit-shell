@@ -16,7 +16,7 @@ import { declareProvider, startScriptedProvider, text } from "../helpers/scripte
 /** A stand-in for Pi's ExtensionAPI that records handlers and refuses every other method. */
 function fakePi(settings = {}) {
   const handlers = {};
-  const pi = new Proxy({ on: (event, fn) => (handlers[event] ??= []).push(fn), getSettings: () => settings, getThinkingLevel: () => "off", getSessionName: () => undefined }, {
+  const pi = new Proxy({ on: (event, fn) => (handlers[event] ??= []).push(fn), registerCommand() {}, getSettings: () => settings, getThinkingLevel: () => "off", getSessionName: () => undefined }, {
     get: (t, k) => (k in t ? t[k] : () => { throw new Error(`the shell called pi.${String(k)}`); }),
   });
   const fire = async (event, ctx) => { for (const fn of handlers[event] ?? []) assert.equal(await fn({ type: event, reason: "startup" }, ctx), undefined, `${event} returned something`); };
@@ -25,7 +25,7 @@ function fakePi(settings = {}) {
 const tuiCtx = (calls = []) => ({
   hasUI: true, mode: "tui", model: { id: "m" }, getContextUsage: () => undefined, sessionManager: { getEntries: () => [] },
   ui: { notify: (m, l) => calls.push(["notify", m, l]), setTheme: (n) => (calls.push(["setTheme", n]), { success: true }), theme: { getColorMode: () => "truecolor" },
-    getEditorComponent: () => undefined, setEditorComponent() {}, setFooter() {}, setWidget() {}, setWorkingVisible() {}, setTitle() {} },
+    getEditorComponent: () => undefined, setEditorComponent() {}, setFooter() {}, setWidget() {}, setWorkingVisible() {}, setTitle() {}, setHeader() {} },
 });
 const home = () => join(sandbox().base, "agent");
 
@@ -79,7 +79,7 @@ test("A28 print and JSON modes touch no UI; RPC draws nothing (no theme, no cust
   assert.deepEqual(calls, []);
 });
 
-test("the shell adds no model-facing byte: it listens to session, agent and prompt events only, and registers no tool, command or prompt hook", async () => {
+test("the shell adds no model-facing byte: it listens to session, agent and prompt events only, and registers no tool or prompt hook (its one command, /qbit:resume, only switches session files)", async () => {
   const s = fakePi();
   createShell(s.pi, { home: home(), env: {} });
   assert.deepEqual(Object.keys(s.handlers).sort(), ["agent_end", "agent_settled", "agent_start", "message_end", "model_select", "session_shutdown", "session_start", "thinking_level_select", "ui_prompt_end", "ui_prompt_start"]);

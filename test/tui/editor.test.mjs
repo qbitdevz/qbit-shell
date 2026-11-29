@@ -135,3 +135,20 @@ function harness({ foreignEditor = false } = {}) {
   const fire = async (event, c, payload = {}) => { for (const fn of handlers[event] ?? []) await fn({ type: event, ...payload }, c); };
   return { ctx, fire, shell, handlers };
 }
+
+test("D2-3 a hook's onKey receives the editor, so a hook can read the draft (the idle screen resumes only on an empty one)", () => {
+  const editor = newEditor(viewOf("idle", "narrow"));
+  const seen = [];
+  editor.addHook({ onKey: (d, e) => (seen.push([d, e === editor, e.getText()]), false) });
+  editor.handleInput("a"); editor.handleInput("b");
+  assert.deepEqual(seen, [["a", true, ""], ["b", true, "a"]]);
+});
+
+test("D2-4 the chrome unit gives every hook of deps.editorHooks to the editor it installs", async () => {
+  const { ctx, fire, shell } = harness();
+  const hook = { onKey: () => false };
+  shell.editorHooks.push(hook);
+  await fire("session_start", ctx);
+  const editor = ctx.editors[0](fakeTui(), fakeTheme, fakeKeys);
+  assert.deepEqual(editor.hooks, [hook]);
+});

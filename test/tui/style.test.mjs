@@ -112,3 +112,22 @@ test("no style helper emits a color outside the token set", () => {
     for (const r of [...FG, "panel", "raised", "bg"]) for (const m of style(r, "x", { theme, bg: "raised" }).matchAll(/[34]8;2;(\d+;\d+;\d+)/g)) assert.ok(allowed.truecolor.has(m[1]), m[1]);
   }
 });
+
+test("D2-1 `on` paints the text role over another token, also for the surface roles (the primary chip: --bg on --accent)", () => {
+  for (const depth of ["truecolor", "256"]) {
+    const s = style("bg", " y ", { depth, on: "accent", bold: true });
+    const want = depth === "truecolor" ? [rgb(PALETTE.dark.bg.hex), rgb(PALETTE.dark.accent.hex)] : [PALETTE.dark.bg.c256, PALETTE.dark.accent.c256];
+    assert.ok(s.startsWith(`\x1b[1;${depth === "truecolor" ? `38;2;${want[0]};48;2;${want[1]}` : `38;5;${want[0]};48;5;${want[1]}`}m`), JSON.stringify(s));
+    assert.equal(strip(s), " y ");
+  }
+  assert.equal(style("bg", " y ", { depth: "none", on: "accent" }), " y ");
+});
+
+test("D2-2 gradient `at` maps the text onto part of the gradient: a one-cell edge takes its own step, the whole range is the default", () => {
+  const first = (s) => s.match(/38;2;(\d+;\d+;\d+)/)[1];
+  const g = GRADIENT.dark, steps = gradient("x".repeat(24), {}).match(/38;2;\d+;\d+;\d+/g).map((m) => m.slice(5));
+  assert.equal(first(gradient("a", { at: [6 / 23, 6 / 23] })), steps[6]);
+  assert.equal(first(gradient("a", { at: [17 / 23, 17 / 23] })), steps[17]);
+  assert.equal(first(gradient("ab", { at: [0, 1] })), rgb(g.stops[0]));
+  assert.equal(gradient("abc", { at: [0, 1] }), gradient("abc"));
+});

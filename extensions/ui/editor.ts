@@ -8,7 +8,7 @@ import { CURSOR_MARKER, renderFakeCursor, type TUI } from "@earendil-works/pi-tu
 import type { InputLayout } from "./rule-row.ts";
 
 const TOP = "\u0000qbit-top", BOTTOM = "\u0000qbit-bottom";
-export interface Hook { onKey?(data: string): boolean; decorate?(lines: string[]): string[] }
+export interface Hook { onKey?(data: string, editor: QbitEditor): boolean; decorate?(lines: string[]): string[] }
 export interface EditorView { rule(width: number): string; layout(width: number): InputLayout }
 type Theme = ConstructorParameters<typeof CustomEditor>[1];
 type Keys = ConstructorParameters<typeof CustomEditor>[2];
@@ -28,7 +28,7 @@ export class QbitEditor extends CustomEditor {
   addHook(hook: Hook): void { this.hooks.push(hook); }
 
   handleInput(data: string): void {
-    for (const hook of this.hooks) if (hook.onKey?.(data)) return;
+    for (const hook of this.hooks) if (hook.onKey?.(data, this)) return;
     super.handleInput(data);
   }
 
