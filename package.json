@@ -19,6 +19,10 @@
   "qbitShell": {
     "node": "24.22.3"
   },
+  "pi": {
+    "extensions": ["./extensions/qbit-shell.ts"],
+    "themes": ["./themes/*.json"]
+  },
   "scripts": {
     "test": "node --test"
   },

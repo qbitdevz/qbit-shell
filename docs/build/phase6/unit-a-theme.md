@@ -69,6 +69,20 @@ state bus and the golden harness.
   `diffGrid(a, b) -> string`), `test/tui/fixtures/*.json` (the six states' data, copied from `design/tui/_src/content.mjs` values by a script, not by hand), and
   `scripts/visual-report.mjs`.
 
+### a2 as built (2026-11-29)
+
+- Built: `extensions/qbit-shell.ts` (units registered in order: state, theme, then `LATER_UNITS`; a throwing unit is named once at the next session start),
+  `state/store.ts`, `state/bus.ts`, `ui/theme.ts`, the `pi` manifest, `resolveShellRoot()`, the second `-e` in `bin/launch.mjs`, `qbit-shell.json` in `bin/backup.mjs`,
+  `extensions/` and `themes/` in the release file list, `scripts/extract-artboard.mjs`, `test/tui/grid.mjs` and 18 goldens in `test/tui/golden/`.
+- Golden files are named by the artboard's own state ids: `idle`, `working`, `ok` (waiting for your OK), `worker`, `error`, `nomodel`. A golden stores rows as text plus
+  runs `[length, fg, bg, bold]` (a cell-per-object file would be about 2.6 MB); `cellsOf()` expands it to `{ch, fg, bg, bold}`.
+- Settings: `permissionMode` stores `normal` or `auto` only (YOLO is never saved, S7.9). A stored `dark` cannot be told from the default, so `/qbit:status` says "default (dark)" for both.
+- A16 runs on the artboard's goldens now (one strong-accent element per state, none in `error`); the same check on rendered frames lands with units d and b.
+- A27 compares the whole first request body; the run with the shell proves the package loaded through the warning it prints for a malformed `qbit-shell.json`.
+- Gradient ambiguity: its end stops and 256-color bands equal the info, accent and ok tokens, so a parsed frame names those cells by token; `diffGrid` accepts an expected
+  `gradient` cell there. Interior steps parse to `gradient`.
+- Deferred to the units that have something to render: `test/tui/fixtures/*.json` (with their script) and `scripts/visual-report.mjs` (d1 onward); the unit-failed copy moves to the catalog with unit e.
+
 ## Data it needs
 
 | Data | Source | Today |

@@ -1,0 +1,87 @@
+// qbit-shell's Pi extension: the entry the package manifest names (unit a2, docs/build/phase6/00-plan.md section 2).
+// It registers the settings store, the live state and the theme choice, then each later unit's `register(pi, deps)` in order.
+// A unit that throws is caught, named once to the user, and the others keep loading. Units talk through `deps` (store, bus)
+// and never reach into each other. Zero model-facing bytes: nothing here touches the system prompt, tools or skills, and
+// nothing is drawn unless Pi runs the full-screen TUI (ctx.mode === "tui").
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { createBus, type Bus } from "./state/bus.ts";
+import { loadSettings, saveSettings, type Settings } from "./state/store.ts";
+import { detectDepth } from "./ui/depth.ts";
+import { resolveTheme, type ThemeChoice } from "./ui/theme.ts";
+
+type Env = Record<string, string | undefined>;
+export interface Deps {
+  home: string; env: Env; bus: Bus;
+  settings: { current: Settings; warn?: string; reload(): void; save(patch: Record<string, unknown>): ReturnType<typeof saveSettings> };
+  /** Set at session start in the TUI; `/qbit:status` says which theme is active and why. */
+  themeChoice?: ThemeChoice;
+}
+export interface Unit { name: string; register(pi: ExtensionAPI, deps: Deps): void }
+
+// Copy for the user; it moves into the catalog with unit e (t("shell.unitFailed")).
+const UNIT_FAILED = (unit: string, why: string) => `qbit-shell: the "${unit}" part did not load (${why}); the rest works.`;
+
+/** Register `units` in order. Returns the names of those that threw; their warnings go out once at the next session start. */
+export function registerUnits(pi: ExtensionAPI, deps: Deps, units: readonly Unit[]): string[] {
+  const failed: { unit: string; why: string }[] = [];
+  for (const unit of units) {
+    try {
+      unit.register(pi, deps);
+    } catch (error) {
+      failed.push({ unit: unit.name, why: (error as Error)?.message ?? String(error) });
+    }
+  }
+  let told = false;
+  pi.on("session_start", (_event: unknown, ctx: ExtensionContext) => {
+    if (told || !ctx.hasUI) return;
+    told = true;
+    for (const f of failed) ctx.ui.notify(UNIT_FAILED(f.unit, f.why), "warning");
+  });
+  return failed.map((f) => f.unit);
+}
+
+const stateUnit: Unit = {
+  name: "state",
+  register(pi, deps) {
+    pi.on("session_start", (_event: unknown, ctx: ExtensionContext) => {
+      deps.settings.reload();
+      if (deps.settings.warn && ctx.hasUI) ctx.ui.notify(deps.settings.warn, "warning");
+      const piMode = ctx.mode === "tui" ? ctx.ui.theme.getColorMode() : undefined;
+      deps.bus.publish({ language: deps.settings.current.language, depth: detectDepth(deps.env, piMode), width: process.stdout.columns || 80, mode: deps.settings.current.permissionMode });
+    });
+  },
+};
+
+const themeUnit: Unit = {
+  name: "theme",
+  register(pi, deps) {
+    pi.on("session_start", (_event: unknown, ctx: ExtensionContext) => {
+      if (ctx.mode !== "tui") return; // RPC, print and JSON modes draw nothing
+      const choice = (deps.themeChoice = resolveTheme(deps.settings.current, pi.getSettings() as { theme?: string }));
+      if (!choice.apply) return;
+      const result = ctx.ui.setTheme(choice.name);
+      if (!result.success) ctx.ui.notify(UNIT_FAILED("theme", result.error ?? "unknown"), "warning");
+    });
+  },
+};
+
+/** One line per later unit when it exists (unit e adds i18n, d the status bar, and so on). */
+const LATER_UNITS: readonly Unit[] = [];
+
+export function createShell(pi: ExtensionAPI, { home, env = process.env, units = LATER_UNITS }: { home: string; env?: Env; units?: readonly Unit[] }): Deps {
+  const settings: Deps["settings"] = {
+    current: loadSettings(home).settings,
+    reload() { const r = loadSettings(home); settings.current = r.settings; settings.warn = r.warn; },
+    save(patch) { const r = saveSettings(home, patch); if (r.ok) { settings.current = r.settings; deps.bus.publish({ language: r.settings.language, mode: r.settings.permissionMode }); } return r; },
+  };
+  const deps: Deps = { home, env, bus: createBus(), settings };
+  registerUnits(pi, deps, [stateUnit, themeUnit, ...units]);
+  return deps;
+}
+
+/** Pi's own home is the launcher's QBIT_HOME (PI_CODING_AGENT_DIR); the shell's files live in it. */
+export default function qbitShell(pi: ExtensionAPI): void {
+  createShell(pi, { home: process.env.PI_CODING_AGENT_DIR || join(homedir(), ".pi", "agent"), env: process.env });
+}

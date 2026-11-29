@@ -75,9 +75,10 @@ test("R5 stage copies only the listed files: no test, docs, scripts, workflows, 
   const dest = join(mkdtempSync(join(tmpdir(), "qbit-stage-")), "s");
   const copied = stage({ root, dest });
   const top = readdirSync(dest).sort();
-  assert.deepEqual(top, ["LICENSE", "THIRD_PARTY_NOTICES.md", "bin", "package-lock.json", "package.json"].sort());
+  assert.deepEqual(top, ["LICENSE", "THIRD_PARTY_NOTICES.md", "bin", "extensions", "package-lock.json", "package.json", "themes"].sort());
   for (const bad of ["test", "docs", "scripts", ".github", ".git", "node_modules", "README.md"]) assert.ok(!existsSync(join(dest, bad)), bad);
   assert.ok(existsSync(join(dest, "bin", "qbit.mjs")) && existsSync(join(dest, "bin", "private.mjs")));
+  assert.ok(existsSync(join(dest, "extensions", "qbit-shell.ts")) && existsSync(join(dest, "extensions", "state", "store.ts")) && existsSync(join(dest, "themes", "qbit-dark.json")), "the TUI package ships");
   assert.ok(copied.length >= 10 && copied.every((f) => !f.startsWith("test/")));
 });
 

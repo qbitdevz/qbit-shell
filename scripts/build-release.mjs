@@ -6,7 +6,7 @@
 //   node scripts/build-release.mjs --out <dir> [--platform <os>-<arch>] [--tag vX.Y.Z] [--commit <sha>]
 //   node scripts/build-release.mjs --finalize --dir <dir> --tag vX.Y.Z --commit <sha> [--notes <file>]
 //
-// The archive holds bin/, package.json, package-lock.json, LICENSE, THIRD_PARTY_NOTICES.md, release.json and node_modules
+// The archive holds bin/, extensions/, themes/ (the TUI package), package.json, package-lock.json, LICENSE, THIRD_PARTY_NOTICES.md, release.json and node_modules
 // made by `npm ci --omit=dev --ignore-scripts` from the lockfile: the exact Pi and the exact qbit-ai commit. No Node is in
 // it (the installer fetches the pinned one). Nothing is signed, published or tagged here.
 import { spawnSync } from "node:child_process";
@@ -27,7 +27,7 @@ export const RUNNERS = {
   "linux-arm64": "ubuntu-24.04-arm",
 };
 /** What goes into an archive from the repository, besides node_modules and release.json. */
-export const STAGE_ENTRIES = ["bin", "package.json", "package-lock.json", "LICENSE", "THIRD_PARTY_NOTICES.md"];
+export const STAGE_ENTRIES = ["bin", "extensions", "themes", "package.json", "package-lock.json", "LICENSE", "THIRD_PARTY_NOTICES.md"];
 
 const fail = (message) => {
   throw new Error(`build-release: ${message}`);
