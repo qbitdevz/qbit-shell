@@ -11,6 +11,8 @@ import { createBus, type Bus } from "./state/bus.ts";
 import { loadSettings, saveSettings, type Settings } from "./state/store.ts";
 import { createAccent, type AccentArbiter } from "./ui/accent.ts";
 import { chromeUnit, type ChromeData } from "./ui/chrome.ts";
+import { railUnit } from "./ui/rail-unit.ts";
+import type { HostStatus } from "./ui/rail-host.ts";
 import type { Hook } from "./ui/editor.ts";
 import { headerUnit } from "./ui/header.ts";
 import { detectDepth } from "./ui/depth.ts";
@@ -26,6 +28,8 @@ export interface Deps {
   themeChoice?: ThemeChoice;
   /** The plain values the status bar and the rule row draw; set by the chrome unit (d1), whose slots units b1 and b2 fill. */
   chrome?: ChromeData;
+  /** The rail host's state, for `/qbit:status` (unit b1): `unavailable` carries the reason. */
+  rail?: { status(): HostStatus };
   /** Key and decoration hooks of the one editor class; units push theirs at registration and the chrome unit hands them to the editor. */
   editorHooks: Hook[];
 }
@@ -75,8 +79,8 @@ const themeUnit: Unit = {
   },
 };
 
-/** One line per later unit when it exists (unit d1 is the status bar, the rule row and the editor, d2 the banner and the no-model screen; b, c, f and the others follow). */
-const LATER_UNITS: readonly Unit[] = [chromeUnit, headerUnit];
+/** One line per later unit when it exists (unit d1 is the status bar, the rule row and the editor, d2 the banner and the no-model screen, b1 the rail and the fold row; c, f and the others follow). */
+const LATER_UNITS: readonly Unit[] = [chromeUnit, railUnit, headerUnit];
 
 export function createShell(pi: ExtensionAPI, { home, env = process.env, units = LATER_UNITS }: { home: string; env?: Env; units?: readonly Unit[] }): Deps {
   const settings: Deps["settings"] = {

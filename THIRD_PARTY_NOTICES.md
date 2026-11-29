@@ -22,6 +22,12 @@ The ports are planned in qbit-ai's decision D45; the full port map is `docs/buil
   `extensions/ui/status-bar.ts` from `lib/shell-bar.ts` (the staged fit: try the richest variant of the row, drop the long pieces in a fixed order,
   keep context and cost last) and `lib/shell-gauge.ts` (gauge arithmetic: cells = round(percent / 100 x 8), warning from 80 percent, error from 95);
   Its glyphs, state names, colors, OSC 7501 record and tps policy are not used.
+- Adapted into qbit-shell (TUI part b1; logic only, written new for qbit-shell's contracts, nothing pasted; the headers of the files repeat this): `extensions/ui/rail-host.ts` from
+  `lib/shell-sidebar-layout.ts`, read in part (check the TUI's mode, columns and root identity on every render; install a stack holding a fixed-width rail entry beside the
+  scroll view), and `extensions/state/changes.ts` from `lib/shell-git-worker.ts` (execFile with no shell, a deadline and a buffer cap; a failed spawn is "unavailable") and
+  `lib/shell-untracked-lines.ts` (lstat then a bounded read; NUL in the first 8,000 bytes is binary; a byte budget per scan). `lib/shell-sidebar.ts`, `lib/shell-panel.ts`,
+  `lib/shell-changes.ts`, `lib/shell-untracked-cache.ts` and `lib/session-changes.ts`, which the plan lists for unit b, were not read: the rail, its sections, the fold row, the
+  panel and the tasks source take nothing from gentle-shell. Its card styles, density options, mouse roles, banner and 50-column rail are not used.
 - TUI part d2 (the card renderer, banner, recent sessions and no-model screen) takes nothing from gentle-shell: `extensions/ui/card.ts` is written from the artboard's own generator
   (`design/tui/_src`), and `lib/shell-card.ts`, which the plan lists for unit c, was not read. No notice is owed for those files.
 

@@ -14,7 +14,7 @@ import type { ThemeName } from "./palette.ts";
 /** The plain values the rows draw. Events fill them; later units fill the slots they own (`fold`, `rail`, `dirty`, `worker`). `null` means no source yet. */
 export interface ChromeData {
   branch: string | null; model: string | null; effort: string | null; percent: number | null; cost: number | null; sessionName?: string | null;
-  dirty: number | null; worker: boolean; rail: number; panelKey: string; fold?: (max: number) => string;
+  dirty: number | null; worker: boolean; rail: number; panelKey: string; fold?: (max: number, width: number) => string;
 }
 interface ChromeDeps { bus: Bus; accent: AccentArbiter; settings: { current: { theme: ThemeName; transparentChrome: boolean } } }
 
@@ -38,7 +38,7 @@ export function createChrome({ bus, accent, settings }: ChromeDeps, data: Chrome
 
   const ruleLine = (width: number): string => {
     const v = machine.view(), strong = accent.isStrong("liveRule");
-    return cached("rule", width, [bus.revision(), v.phase, Math.floor(v.elapsedMs / 1000), v.frame, data.worker, data.panelKey, rail(width), strong, data.fold?.(width) ?? ""], () =>
+    return cached("rule", width, [bus.revision(), v.phase, Math.floor(v.elapsedMs / 1000), v.frame, data.worker, data.panelKey, rail(width), strong, data.fold?.(width, width) ?? ""], () =>
       ruleRow({ phase: v.phase, elapsedMs: v.elapsedMs, frame: v.frame, worker: data.worker, fold: data.fold, panelKey: data.panelKey, rail: rail(width), strong }, width, look()));
   };
   const statusLine = (width: number): string => {
