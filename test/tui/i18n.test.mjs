@@ -175,6 +175,7 @@ const RULES = [
   [/^rail\.(done|finished|running)$/, 20], [/^rail\.changes\.count$/, 22],
   [/^usage\.resets$/, 18], [/^usage\.(turn|cache)$/, 12],
   [/^fold\.phone$/, 19], [/^fold\.short$/, 56], [/^fold\.full$/, 100],
+  [/^rail\.(task\.|more$)/, 38], [/^panel\.desc$/, 60], [/^panel\.(keys|diff\.keys|diff\.(large|empty|failed))$/, 38],
   [/^word\./, 12],
   [/^card\.title\./, 20], [/^card\.label\./, 10], [/^card\.mode$/, 14], [/^card\.row\./, 8], [/^card\.note\./, 40], [/^card\.key\./, 33],
   [/^card\.error\.login$/, WRAP(36, 4)], [/^card\.error\.title\./, 20],
