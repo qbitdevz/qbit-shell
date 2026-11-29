@@ -16,7 +16,7 @@ import { declareProvider, startScriptedProvider, text } from "../helpers/scripte
 /** A stand-in for Pi's ExtensionAPI that records handlers and refuses every other method. */
 function fakePi(settings = {}) {
   const handlers = {};
-  const pi = new Proxy({ on: (event, fn) => (handlers[event] ??= []).push(fn), registerCommand() {}, getSettings: () => settings, getThinkingLevel: () => "off", getSessionName: () => undefined }, {
+  const pi = new Proxy({ on: (event, fn) => (handlers[event] ??= []).push(fn), registerCommand() {}, registerShortcut() {}, getSettings: () => settings, getThinkingLevel: () => "off", getSessionName: () => undefined }, {
     get: (t, k) => (k in t ? t[k] : () => { throw new Error(`the shell called pi.${String(k)}`); }),
   });
   const fire = async (event, ctx) => { for (const fn of handlers[event] ?? []) assert.equal(await fn({ type: event, reason: "startup" }, ctx), undefined, `${event} returned something`); };
@@ -82,7 +82,7 @@ test("A28 print and JSON modes touch no UI; RPC draws nothing (no theme, no cust
 test("the shell adds no model-facing byte: it listens to session, agent and prompt events only, and registers no tool or prompt hook (its one command, /qbit:resume, only switches session files)", async () => {
   const s = fakePi();
   createShell(s.pi, { home: home(), env: {} });
-  assert.deepEqual(Object.keys(s.handlers).sort(), ["agent_end", "agent_settled", "agent_start", "message_end", "model_select", "session_shutdown", "session_start", "thinking_level_select", "ui_prompt_end", "ui_prompt_start"]);
+  assert.deepEqual(Object.keys(s.handlers).sort(), ["agent_end", "agent_settled", "agent_start", "message_end", "model_select", "session_shutdown", "session_start", "thinking_level_select", "tool_execution_end", "tool_execution_start", "ui_prompt_end", "ui_prompt_start"]);
   for (const hook of ["before_agent_start", "context", "before_provider_request", "tool_call", "tool_result", "input"]) assert.ok(!s.handlers[hook], `no ${hook} handler: it could change what the model sees`);
   await s.fire("session_start", tuiCtx());
 });

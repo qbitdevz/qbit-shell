@@ -1,6 +1,6 @@
 // The rule row and the input row's layout (unit d1, docs/build/phase6/unit-d-status.md). The rule row is the one persistent place for the state:
 // `─ <glyph> <word> ───... <right> ─`, a plain `─` except while the agent works and holds the live accent (then `━` in the gradient). What sits on the
-// right is the hint (wide), the fold row of unit b1 (narrow and phone) or the worker view's keys. Where the artboard has the rail's panel behind
+// right is the hint (wide with a rail), the fold row of unit b1 (narrow, phone, or wide without a rail) or the worker view's keys. Where the artboard has the rail's panel behind
 // the right 40 columns, `rail` paints them; unit b1 sets it only when the rail is really drawn.
 import { t } from "../i18n/t.ts";
 import { tierOf, type Phase } from "../state/bus.ts";
@@ -13,8 +13,8 @@ export interface RuleInput {
   phase: Phase; elapsedMs: number; frame: number; panelKey: string;
   /** The worker view (unit b2) puts its keys on the right and its own prompt hint. */
   worker?: boolean;
-  /** Unit b1's `foldRow`: the summary text that fits `max` cells, or empty. Absent until b1 exists. */
-  fold?: (max: number) => string;
+  /** Unit b1's `foldRow`: the summary text that fits `max` cells on a terminal `width` columns wide, or empty. */
+  fold?: (max: number, width: number) => string;
   /** Columns of the rail's panel at the right end (0 when no rail is drawn). */
   rail?: number;
   /** True while this row owns the live accent. */
@@ -35,9 +35,10 @@ const LABEL: Record<Phase, { role: Token; bold?: boolean }> = { idle: { role: "m
 function rightText(i: RuleInput, w: number, max: number): string {
   const tier = tierOf(w);
   if (i.worker) return tier === "phone" ? t("worker.keys.phone") : t("worker.keys");
-  if (tier === "wide") return t("hint.rule", { panelKey: i.panelKey });
-  if (i.phase === "idle" || i.phase === "nomodel") return tier === "narrow" ? t("hint.panel", { panelKey: i.panelKey }) : "";
-  return i.fold?.(max) ?? "";
+  if (tier === "wide" && (i.rail ?? 0) > 0) return t("hint.rule", { panelKey: i.panelKey }); // the rail carries the summary
+  const folded = i.fold?.(max, w) ?? ""; // below 140 columns, or wide without a rail (off, regular mode, host unavailable): the facts fold into this row
+  if (folded) return folded;
+  return (i.phase === "idle" || i.phase === "nomodel") && tier !== "phone" ? t("hint.panel", { panelKey: i.panelKey }) : "";
 }
 
 type Piece = { text: string; kind: "rule" | Token; bold?: boolean };

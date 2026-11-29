@@ -114,3 +114,15 @@ a warm frame costs one array comparison; a cold frame under 4 ms in the test at 
 - A worker's `run.json` format belongs to qbit-ai at the pinned commit; a qbit-ai bump re-runs guard G5.
 - The usage windows (5h, 7d) of the artboard are absent until a provider parser is verified; the artboard's rows are shown as a gap, not simulated.
 - In regular tuiMode (terminal scrollback) there is no layout root: the fold row and the panel overlay only.
+
+## b1 as built (2026-11-29)
+
+Built: the layout host and its pin test, the rail frame with the tasks and changes sections, the fold row, the panel with the diff drill-down, the tasks source and the changes source. Not built (part b2): workers, jobs and usage sections, their sources, the worker view. Where the artboard's grids and this unit's text disagreed, the grids won, because the exit criterion is the grid:
+
+- No indent under a header (rows start at the header's column); the active task's title is `--text` and not bold; the glyph and its space carry the state color (`✗ ` in `--err`, `◆ ` and `◐ ` in `--accent`, `! ` in `--warn`) and the words `(paused)` and `(blocked)` are `--text`.
+- The artboard's third fold string for the error state is `3/5 tasks · 4 files +67 −4 · alt+p panel` (the hint is there at 80 columns); the form without the hint appears only when the slot is too short for it.
+- The fold row is composed from the catalog's `fold.full`, `fold.short` and `fold.phone`: each form is split at its ` · ` and a part is dropped when its counter is zero. Order of forms: full with hint, full, short with hint, short, phone; under 60 columns only the phone form. The rule row asks `fold(max, width)` and now also folds at 140 columns and more when no rail is drawn (rail off, regular mode, host unavailable); with a rail it keeps the wide hint.
+- Refresh triggers use `tool_execution_start` and `tool_execution_end` (observe-only), not `tool_result`: the skeleton test forbids a `tool_result` handler because one can rewrite what the model sees. A declaration is read from the end event's `result.details.declaration.taskFile`; a write or edit is matched to the task file by the path its start event carried.
+- The rail's height is the terminal rows less the three chrome rows; Pi's own dock may be one row taller (its spacer above the editor), in which case the last row of an overflowing rail is clipped by the layout.
+- `/qbit:status` reads `deps.rail.status()`: `on`, `off` (setting, mode or columns) or `unavailable` with the reason.
+- Untracked files have no `git diff HEAD` output: their diff view says `no diff to show`.
