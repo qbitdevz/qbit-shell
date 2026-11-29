@@ -176,3 +176,82 @@ Date: 2026-11-28. Status: decided by the owner on the artboards in `design/tui/`
    three bands, plain cyan on 16 colors.
 6. The mock repository name `qbitdev/qbit-shell` in the artboards is a typo for `qbitdevz/qbit-shell`.
 
+
+## S7. Phase 6: open technical points of the TUI, the commands and the control layer
+
+Date: 2026-11-28. Status: decided by Opus, pending owner review. Each point takes the recommended option. Specification: `docs/build/phase6/00-plan.md` and
+`unit-a` to `unit-j`. The points the owner should read in plain words are at the end of `00-plan.md` (section 9) and in `resumen.md` (model switching, background
+jobs, prompt history, permission modes, messages between sessions, how much Vim). Findings recorded when this was written (Pi 1.6.0, qbit-ai `96fd791`).
+
+1. **The shell is a second Pi package, loaded as `-e <qbit-shell root>` after qbit-ai's `-e`.** Pi loads `.ts` directly, so no build step; qbit-ai's guards register first, so the
+   shell's `tool_call` handlers run after them. The shell adds **zero model-facing bytes** (no prompt text, no tool, no skill); a differential test of the first request with and
+   without it enforces that. Not chosen: putting the UI inside qbit-ai (D48); a fork of Pi.
+2. **The right rail re-hosts Pi's fullscreen layout.** Pi's root is `VStack[transcript ScrollView, dock]` (`chat-viewport.js`). The shell reads the current root through the private
+   `layoutRoot` field and the layout-node symbol, builds `VStack[HStack[transcript, rail], dock]` from the public `VStack`, `HStack` and installs it with the public `TUI.setLayoutRoot`. The
+   three chrome rows stay full width, as the artboard draws them. gentle-shell does the same with a more invasive override. A pin guard (G1: Pi 1.6.0 and the exact shape) and a documented
+   fallback (the fold row plus the `alt+p` panel overlay, same facts) make a Pi bump cost the side column and nothing else. Not chosen: an overlay anchored right (it covers transcript text),
+   `setWidget` (it cannot sit beside the transcript), forking `chat-viewport`.
+3. **The rail needs 140 columns; below that, from 139 down, the facts fold into one summary row.** The artboard defines the rail at 140+ and the fold "below 100"; the band 100 to 139 is not
+   drawn in it (`design/system.md` says rails are "allowed" at 140). With 100 to 139 columns a 40-column rail leaves 60 to 99 for the transcript, below the 100-column reading measure of the
+   system, so that band folds. Edges 59/60, 99/100, 139/140 are tested. Not chosen: a narrower rail in the band; a rail from 100.
+4. **Rail tasks come from the open task file's `## Tasks` section**, found through the session's `qbit_declare` result (`details.declaration.taskFile`), read with a 64 KiB cap, never written.
+   States `pending active blocked done dropped` map to `○ ◐ ! ✓` (hidden). No todo tool: it would add model-facing bytes and duplicate the task file (qbit-ai rule: "the file is the only record").
+   Routine work with no declaration shows `no tasks yet`.
+5. **Workers come from `<home>/workers/<id>/run.json`; their tokens, cost and steps come from the worker's own Pi session file** (`RunRecord.session`, tail capped at 1 MiB), because qbit-ai's
+   record has no usage. Stopping a worker uses qbit-ai's runner slot `Symbol.for("qbit-ai.delegation")` only when its `cancel` exists (guard G5); otherwise the key is not drawn. Seams asked of
+   qbit-ai, none blocking: a `usage` field on the record; a public cancel; a structured event before each guard `confirm` (with `reason`, `detail`, `tool`, `input`); an exported R44 classifier.
+6. **The jobs section lists `bash` executions in flight and the last five finished**, from `tool_execution_start/end`. The artboard's "142 pass" is not shown (no source). Real detached background
+   jobs are not built in this phase (owner decision 2).
+7. **Guard confirmations become the approval card by wrapping `ctx.ui.confirm` on the runner's shared UI object** (one plain object per runner, `wrapUIPromptContext`; guard G2, re-installed at every
+   `session_start`). The card is mounted with `ctx.ui.custom(..., { blocked: { kind: "permission" } })`. The `s` (allow this session) chip is never offered for a qbit-ai guard question, so a destructive
+   confirmation is asked every time; `tab` denies and sends the user's text to the agent as a steering message. `why` is shown only if qbit-ai passes it. Not chosen: showing the card beside Pi's native dialog
+   (two prompts); waiting for qbit-ai's event before building (the wrapper works today and degrades to Pi's dialog).
+8. **Shortcuts: palette `alt+k`, workers `alt+a`, panel `alt+p`, history `ctrl+r`.** `alt+p` is Pi's `app.model.cycleBackward` on Windows and WSL, so there the default panel key is `alt+o`; every hint prints the
+   effective binding and `qbit-shell.json` can remap them. Not chosen: taking `alt+p` from Pi on Windows; `ctrl+*` keys (Pi uses most).
+9. **Permission modes: Auto is a fixed set of rules, with no model calls; YOLO lasts one session and is never saved; destructive actions ask in every mode.** Normal asks for anything not read-only; Auto
+   lets read-only calls, project-local edits and a short dev-command list through; YOLO asks only for the backstop (sensitive and outside-project writes, `sudo`-class commands, destructive-hint tools). qbit-ai's
+   guards are never answered by the shell. The mode layer is inactive without UI and the model is never told the mode. gentle-shell's model-judged Auto makes extra paid calls and is not ported. The
+   command parser is conservative and is not a sandbox; it says so. Not chosen: a model classifier; remembering YOLO; per-project defaults.
+10. **The shell's settings are its own files** `<home>/qbit-shell.json` and `<home>/profiles.json` (schema marker, atomic write, mode `0600`, added to the backup set), not Pi's `settings.json`, which Pi writes
+    itself. One exception, explicit and after a snapshot with `bin/backup.mjs`: `/qbit:profiles apply-workers` writes `delegation.models.<role>` that qbit-ai reads.
+11. **Language: Spanish with voseo by default whatever the system locale** (S6.2), English by `/qbit:language en`. One typed catalog; a test fails on a user-facing literal outside it, on a missing key, and on tuteo
+    forms. Key letters and slash names are not translated. The model's text stays English. Pi's own dialogs stay English. Numbers and times keep one fixed format. The artboards are English, so the golden tests use
+    English; Spanish is tested for fit and for structural cells.
+12. **Model fallback applies to the main session, falls back only for errors where another model can succeed, switches once per user message, asks before a model that costs more than twice as much per token, and
+    never returns by itself.** Quota, auth, rate limit, provider unavailable, timeout and network move on; context length, invalid request and refusals never do. Resting time 30 minutes after quota or auth, 2 minutes after
+    transient errors (the source policy's values). After a switch the shell sends one user message, `Continue where you stopped.`. Not chosen: an automatic return; worker chains (qbit-ai takes one model per role).
+13. **Vim is a key translator over Pi's own editor** (its `tui.editor.*` bindings and the public `getText`, `getLines`, `getCursor`, `setText`, `insertTextAtCursor`), not an adapter over private editor state as in gentle-shell.
+    It is smaller and survives Pi bumps; it covers the daily subset (modes, motions, `x`, `dd`, `D`, `dw`, `cw`, `yy`, `p`, `u`, counts) and omits visual mode, text objects and `.` (owner decision 6). Not chosen: the private adapter.
+14. **Prompt history is a local JSONL under the home, project key hashed, 5,000 entries and 2 MiB, tombstones for deletes, credential-looking prompts not recorded, `ctrl+r` opens the selector**; on by default
+    (owner decision 3) with a switch and a command to erase. Not chosen: opt-in (gentle-shell's choice); importing old sessions in v1.
+15. **Messages between sessions use a file bus inside the same home** (presence files with a heartbeat, an inbox folder per session, atomic writes, private folder), user-initiated only with `/qbit:send`, shown to
+    the receiving user in a card, delivered to the agent only after `y` as one labeled user message. No tool, so zero model bytes; rate limits and size limits; stated plainly as not an authorization boundary
+    against other processes of the same user (owner decision 5).
+16. **Tests: goldens are extracted from the artboard by a script, compared as a role grid, no browser in `npm test`.** `scripts/extract-artboard.mjs` turns the artboard's grids into 18 golden files
+    (six states, three widths) and a test fails if the HTML and the goldens differ; rendered frames are parsed back to cells and token roles and compared. Playwright at 1440 and 390 px (`scripts/visual-report.mjs`, run with `npx`,
+    not added to `package.json`) is the human look at the end of each milestone, reported as run or not run. A pseudo-terminal smoke runs on POSIX only. Not chosen: pixel screenshots as the test; a Playwright dependency.
+17. **Build order and size.** Fifteen build steps, each under about 800 lines with its tests, units a, b, d, f and i in parts; the screen milestone (steps 1 to 9) before the control milestone (10 to 15); extras last.
+18. **Color and theme.** Truecolor, 256 and 16-color and `NO_COLOR` are drawn by the shell's own chrome from one palette (Pi has only 256 and truecolor); Pi's UI gets `qbit-dark` and `qbit-light` themes made from the same tokens.
+    The shell selects `qbit-dark` at start unless the user's Pi settings already name a theme; light is `/qbit:theme light` (S6.3). The depth is detected once (`NO_COLOR`, `QBIT_COLOR`, `getTerminalColorMode()`, `TERM`, `COLORTERM`).
+19. **The idle screen resumes a session with `tab`/`shift+tab` to select and `enter` on an empty draft**, so Pi's arrow-key prompt recall keeps the arrows. The resume goes through the shell's own `/qbit:resume`, which checks the
+    path is a session file under the home.
+20. **Copy.** The Spanish deck is in `unit-e-i18n.md`; the card title `bit0 asks` becomes `bit0 pregunta`, a copy choice the owner reads before a release. The wordmark and `bit0` are not translated.
+
+Findings that change what the artboard promises, kept visible instead of faked: no usage windows (5h, 7d) until a provider parser is verified live; no "142 pass" in jobs; worker tokens and cost only from the worker's session file;
+`why` in the card only when qbit-ai supplies it; Pi's built-in `/login` and `/model` cannot be run by an extension (the card puts the command in the editor); Pi's own dialogs are not translatable.
+
+## S8. Phase 6 owner decisions
+
+Date: 2026-11-29. Status: decided by the owner on `docs/build/phase6/00-plan.md` section 9.
+
+1. Model fallback: "Sí, solo dentro de tu lista, pregunta si sale más caro" (switch automatically
+   within the user's own list; ask first when the next model costs more than twice per token).
+2. Prompt history: "Sí, por defecto, solo en tu máquina" (on by default, local only, can be turned off).
+3. Permission modes: "Auto con reglas fijas; YOLO dura una sesión" (no extra paid model calls;
+   destructive actions always ask).
+4. Cross-session messages: "También los agentes, con tu OK" — an agent may propose a message to
+   another session and the user approves each one; the receiver still confirms. This changes unit j
+   (the plan's recommendation was user-only).
+5. Not asked; the plan's recommendations stand as "decided by Opus, pending owner review":
+   background jobs are not in this phase; Vim ships the daily subset.
+
