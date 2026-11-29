@@ -240,3 +240,18 @@ jobs, prompt history, permission modes, messages between sessions, how much Vim)
 Findings that change what the artboard promises, kept visible instead of faked: no usage windows (5h, 7d) until a provider parser is verified live; no "142 pass" in jobs; worker tokens and cost only from the worker's session file;
 `why` in the card only when qbit-ai supplies it; Pi's built-in `/login` and `/model` cannot be run by an extension (the card puts the command in the editor); Pi's own dialogs are not translatable.
 
+## S8. Phase 6 owner decisions
+
+Date: 2026-11-29. Status: decided by the owner on `docs/build/phase6/00-plan.md` section 9.
+
+1. Model fallback: "Sí, solo dentro de tu lista, pregunta si sale más caro" (switch automatically
+   within the user's own list; ask first when the next model costs more than twice per token).
+2. Prompt history: "Sí, por defecto, solo en tu máquina" (on by default, local only, can be turned off).
+3. Permission modes: "Auto con reglas fijas; YOLO dura una sesión" (no extra paid model calls;
+   destructive actions always ask).
+4. Cross-session messages: "También los agentes, con tu OK" — an agent may propose a message to
+   another session and the user approves each one; the receiver still confirms. This changes unit j
+   (the plan's recommendation was user-only).
+5. Not asked; the plan's recommendations stand as "decided by Opus, pending owner review":
+   background jobs are not in this phase; Vim ships the daily subset.
+
