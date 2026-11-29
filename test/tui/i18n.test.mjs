@@ -167,7 +167,7 @@ const fill = (s, lang) => s.replace(/\{(\w+)\}/g, (_, p) => ({ workersWord: lang
 const WRAP = (inner, lines) => ({ inner, lines });
 // [pattern, max cells on one line | { inner, lines } for text that wraps]. Phone tier: 44 columns; narrow tier: 80; wide: 150.
 const RULES = [
-  [/^tagline$/, 66], [/^tagline\.phone[12]$/, 41], [/^recent$/, 40],
+  [/^tagline$/, 66], [/^tagline\.phone[12]$/, 41], [/^recent(\.none)?$/, 40],
   [/^hint\.idle$/, 43], [/^hint\.panel$/, 12], [/^hint\.rule$/, 60],
   [/^state\./, 25],
   [/^prompt\..*\.phone$/, 41], [/^prompt\./, 77],
@@ -181,7 +181,7 @@ const RULES = [
   [/^nomodel\.title$/, 24], [/^nomodel\.label$/, 12], [/^nomodel\.body$/, 68], [/^nomodel\.step[12]$/, 65],
   [/^worker\.(brief|returns)$/, 8], [/^worker\.title$/, 12], [/^worker\.keys$/, 40], [/^worker\.keys\.phone$/, 14], [/^worker\.prompt\.phone$/, 41], [/^worker\.prompt$/, 77],
   [/^mode\./, 6], [/^cmd\.palette\.title$/, 30], [/^cmd\.group\./, 20], [/^when\./, 10],
-  [/^(shell\.unitFailed|settings\.warn\.)/, WRAP(60, 3)],
+  [/^(shell\.unitFailed|settings\.warn\.|resume\.)/, WRAP(60, 3)],
 ];
 const wrapLines = (s, inner) => { let n = 1, cur = 0; for (const w of s.split(" ")) { if (width(w) > inner) return Infinity; if (cur && cur + 1 + width(w) > inner) { n++; cur = width(w); } else cur += (cur ? 1 : 0) + width(w); } return n; };
 

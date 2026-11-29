@@ -7,6 +7,8 @@ export interface StyleOptions {
   bold?: boolean; underline?: boolean; depth?: Depth; theme?: ThemeName;
   /** Background token. Surface roles passed as `role` mean "fill with this surface" and take this as their text role. */
   bg?: Token; fg?: Token;
+  /** Fill with this token and write the text in `role`, whatever `role` is: the primary chip is --bg on --accent. */
+  on?: Token;
   /** Leave panel and raised unpainted (qbitShell.transparentChrome). */
   transparent?: boolean;
 }
@@ -42,8 +44,8 @@ function wrap(text: string, start: string): string {
 export function style(role: Role, text: string, o: StyleOptions = {}): string {
   const depth = o.depth ?? "truecolor", theme = o.theme ?? "dark";
   const surface = SURFACES.includes(role);
-  const fgRole = surface ? (o.fg ?? "text") : role;
-  const bgRole = surface ? role : o.bg;
+  const fgRole = o.on ? role : surface ? (o.fg ?? "text") : role;
+  const bgRole = o.on ?? (surface ? role : o.bg);
   if (DECOR.has(fgRole) && WORDS.test(text)) throw new Error(`style: --${fgRole} is decoration and cannot color text ("${text}")`);
   const key = [fgRole, bgRole, o.bold, o.underline, depth, theme, o.transparent].join("|");
   let start = cache.get(key);
@@ -55,14 +57,15 @@ export function style(role: Role, text: string, o: StyleOptions = {}): string {
 }
 
 /** The accent gradient across the cells of `text`: 24 interpolated steps, three bands at 256, plain cyan at 16, none at none. */
-export function gradient(text: string, o: Pick<StyleOptions, "depth" | "theme" | "bold" | "bg" | "transparent"> = {}): string {
+/** `at` maps the text onto part of the gradient (0 to 1): a one-cell edge of the mark takes its own step. */
+export function gradient(text: string, o: Pick<StyleOptions, "depth" | "theme" | "bold" | "bg" | "transparent"> & { at?: [number, number] } = {}): string {
   const depth = o.depth ?? "truecolor", theme = o.theme ?? "dark";
   const cells = [...text];
   if (depth === "none") return o.bold ? wrap(text, `${ESC}1m`) : text;
   const bg = o.bg && bgCode(o.bg, depth, theme, !!o.transparent);
   const g = GRADIENT[theme];
   const pick = (i: number): string => {
-    const x = cells.length > 1 ? i / (cells.length - 1) : 0;
+    const [lo, hi] = o.at ?? [0, 1], x = lo + (cells.length > 1 ? (i / (cells.length - 1)) * (hi - lo) : 0);
     if (depth === "256") return `38;5;${g.bands256[Math.min(2, Math.floor(x * 3))]}`;
     const s = Math.round(x * (g.steps - 1)) / (g.steps - 1) * 2, k = Math.min(1, Math.floor(s));
     const [a, b] = [rgb(g.stops[k]), rgb(g.stops[k + 1])];
