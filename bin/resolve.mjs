@@ -52,3 +52,6 @@ export function resolveQbitAi() {
   const manifest = readJson(file);
   return { root: dirname(file), version: manifest.version, manifest: manifest.pi };
 }
+
+/** The root of this qbit-shell folder: the second Pi package the launcher loads (its package.json carries the `pi` manifest). */
+export const resolveShellRoot = () => dirname(dirname(fileURLToPath(import.meta.url)));

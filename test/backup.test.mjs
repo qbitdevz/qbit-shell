@@ -24,7 +24,7 @@ test("B1 createBackup copies existing files, writes a manifest and returns it", 
   assert.equal(m.version, 1);
   assert.equal(m.reason, "test");
   assert.equal(m.createdAt, "2026-11-28T10:11:12.345Z");
-  assert.deepEqual(m.files.map((f) => [f.path, f.existed]), [["settings.json", true], ["AGENTS.md", true], ["qbit-setup.json", false], ["models.json", false], ["mcp.json", false]]);
+  assert.deepEqual(m.files.map((f) => [f.path, f.existed]), [["settings.json", true], ["AGENTS.md", true], ["qbit-setup.json", false], ["models.json", false], ["mcp.json", false], ["qbit-shell.json", false]]);
   const dir = join(h, "backups", m.id);
   assert.deepEqual(JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")), m);
   const settings = m.files[0];
@@ -185,7 +185,7 @@ test("B12 the sources never spell the credential file name", () => {
 
 test("B13 the covered files are settings.json, AGENTS.md, qbit-setup.json, models.json and mcp.json (owner decision S4.3), never the credential file", () => {
   const h = home();
-  assert.deepEqual(configFiles(h).map((p) => p.slice(h.length + 1)), ["settings.json", "AGENTS.md", "qbit-setup.json", "models.json", "mcp.json"]);
+  assert.deepEqual(configFiles(h).map((p) => p.slice(h.length + 1)), ["settings.json", "AGENTS.md", "qbit-setup.json", "models.json", "mcp.json", "qbit-shell.json"]);
   assert.ok(!configFiles(h).some((p) => p.toLowerCase().endsWith(CREDENTIAL_NAME)));
   put(h, "models.json", '{"apiKey":"sk-IN-BACKUP"}');
   put(h, "mcp.json", '{"token":"tok-IN-BACKUP"}');

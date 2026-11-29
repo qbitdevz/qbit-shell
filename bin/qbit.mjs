@@ -8,7 +8,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseCommand, runCommand } from "./commands.mjs";
 import { buildLaunch } from "./launch.mjs";
-import { resolvePi, resolveQbitAi } from "./resolve.mjs";
+import { resolvePi, resolveQbitAi, resolveShellRoot } from "./resolve.mjs";
 import { findOnPath, isSetupCommand, isVersionCommand, modelConfigured, probePiVersion, runSetup } from "./setup.mjs";
 
 const fail = (message) => {
@@ -40,7 +40,7 @@ const explicit = isSetupCommand(argv);
 const command = parseCommand(argv);
 if (!explicit && !command && (pi.error || qbitAi.error)) fail(pi.error ?? qbitAi.error);
 
-const launchResult = attempt(() => buildLaunch({ env: process.env, argv, userHome: homedir(), piCli: pi.value?.cli, qbitAiRoot: qbitAi.value?.root }));
+const launchResult = attempt(() => buildLaunch({ env: process.env, argv, userHome: homedir(), piCli: pi.value?.cli, qbitAiRoot: qbitAi.value?.root, shellRoot: resolveShellRoot() }));
 if (launchResult.error) fail(launchResult.error);
 const launch = launchResult.value;
 

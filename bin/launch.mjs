@@ -47,16 +47,18 @@ function piCommand(env, piCli) {
 }
 
 /**
- * `node <pi cli> -e <qbit-ai root> <user arguments>`. `piCli` and `qbitAiRoot` come from resolve.mjs (our own
- * dependencies); the command is the node that runs the launcher, so no `pi` is looked up and no shell is used.
- * `-e` loads a directory with a Pi manifest for this run only (docs/cli.md, docs/packages.md).
+ * `node <pi cli> -e <qbit-ai root> -e <qbit-shell root> <user arguments>`. `piCli`, `qbitAiRoot` and `shellRoot` come from
+ * resolve.mjs (our own dependencies and folder); the command is the node that runs the launcher, so no `pi` is looked up and no
+ * shell is used. `-e` loads a directory with a Pi manifest for this run only (docs/cli.md, docs/packages.md). The core goes
+ * first so its guards register first and the TUI package's handlers run after them.
  */
-export function buildLaunch({ env, argv, userHome, piCli, qbitAiRoot }) {
+export function buildLaunch({ env, argv, userHome, piCli, qbitAiRoot, shellRoot }) {
+  if (!shellRoot) throw new Error("qbit-shell: the shell package root is missing (resolveShellRoot)");
   const home = resolveHome(env, userHome);
   const pi = piCommand(env, piCli);
   return {
     command: process.execPath,
-    args: [piCli, "-e", qbitAiRoot, ...argv],
+    args: [piCli, "-e", qbitAiRoot, "-e", shellRoot, ...argv],
     env: { ...piEnv(env, home), QBIT_PI_COMMAND: pi.value },
     home,
     notes: pi.notes,

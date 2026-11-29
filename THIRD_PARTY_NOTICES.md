@@ -3,7 +3,7 @@
 qbit-shell is MIT licensed (see `LICENSE`). It is built to take MIT-licensed code from the projects below, under qbitdev's
 own name and identity. Each file that carries ported code will name its source and keep the notice here.
 
-Status today: this repository was started from qbit-ai's launcher (also qbitdev's). Two files contain code ported from the projects
+Status today: this repository was started from qbit-ai's launcher (also qbitdev's). Three files contain code ported or adapted from the projects
 below (listed under each source); the release builder, smoke driver and workflow are written here and take nothing from them.
 The ports are planned in qbit-ai's decision D45; the full port map is `docs/build/phase2/00-plan.md` section 5.
 
@@ -14,6 +14,9 @@ The ports are planned in qbit-ai's decision D45; the full port map is `docs/buil
 - Ported into qbit-shell: `bin/backup.mjs` (from `bin/gentle-shell.mjs`: `snapshotFile`, `restoreFile`, `writeFileAtomically`; changed to
   take a manifest per snapshot, ids, SHA-256 per file, restore that snapshots first, files only inside the home, and private
   permissions). The header of the file repeats this.
+- Adapted into qbit-shell: `extensions/state/store.ts` (the settings file `<home>/qbit-shell.json`), from `lib/permission-mode-policy.ts`: the schema
+  marker, and the write to a uniquely named temporary file (exclusive create, mode 0600) followed by a rename, removed when it fails. The code
+  is re-written for qbit-shell's settings, validation, snapshot-before-write and error handling; nothing is pasted. The header of the file repeats this.
 
 ## gentle-ai 5.1.0
 

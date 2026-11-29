@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { buildLaunch, resolveHome } from "../bin/launch.mjs";
 
 const userHome = resolve("/users/someone");
-const base = { userHome, piCli: resolve("/pkg/pi/cli.js"), qbitAiRoot: resolve("/pkg/qbit-ai") };
+const base = { userHome, piCli: resolve("/pkg/pi/cli.js"), qbitAiRoot: resolve("/pkg/qbit-ai"), shellRoot: resolve("/pkg/shell") };
 
 test("home is ~/.qbit-shell/agent by default", () => {
   assert.equal(resolveHome({}, userHome), join(userHome, ".qbit-shell", "agent"));
@@ -20,10 +20,10 @@ test("home inside ~/.pi is refused, also the folder itself", () => {
   assert.doesNotThrow(() => resolveHome({ QBIT_HOME: join(userHome, ".pi-other") }, userHome));
 });
 
-test("launch runs the current node on the bundled Pi cli and loads qbit-ai with -e", () => {
+test("launch runs the current node on the bundled Pi cli and loads qbit-ai, then the shell package, with -e", () => {
   const l = buildLaunch({ ...base, env: {}, argv: ["--foo", "bar"] });
   assert.equal(l.command, process.execPath);
-  assert.deepEqual(l.args, [base.piCli, "-e", base.qbitAiRoot, "--foo", "bar"]);
+  assert.deepEqual(l.args, [base.piCli, "-e", base.qbitAiRoot, "-e", base.shellRoot, "--foo", "bar"]);
   assert.equal(l.env.PI_CODING_AGENT_DIR, join(userHome, ".qbit-shell", "agent"));
   assert.equal(l.home, l.env.PI_CODING_AGENT_DIR);
 });

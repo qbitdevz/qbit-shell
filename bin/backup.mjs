@@ -27,7 +27,7 @@ export const CREDENTIAL_NAME = ["auth", "json"].join(".");
  * folder, are never printed or logged, and are never made if the folder cannot be restricted to the user. Pi's credential
  * file is not covered and is refused by name.
  */
-export const configFiles = (home) => ["settings.json", "AGENTS.md", "qbit-setup.json", "models.json", "mcp.json"].map((name) => join(home, name));
+export const configFiles = (home) => ["settings.json", "AGENTS.md", "qbit-setup.json", "models.json", "mcp.json", "qbit-shell.json"].map((name) => join(home, name));
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const toRelative = (home, file) => relative(resolve(home), resolve(file)).split("\\").join("/");
