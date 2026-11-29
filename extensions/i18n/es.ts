@@ -8,6 +8,7 @@ export const es: Record<Key, string> = {
   "tagline.phone2": "hecho a tu medida, con tu OK",
   "recent": "sesiones recientes",
   "hint.idle": "/ comandos  {panelKey} panel  alt+a workers",
+  "hint.panel": "{panelKey} panel",
   "hint.rule": "/ comandos · {panelKey} panel · alt+a workers",
   "state.ready": "listo",
   "state.working": "trabajando {t}",

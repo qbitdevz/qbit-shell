@@ -9,15 +9,21 @@ import { join } from "node:path";
 import { bindLanguage, t, tm, type Msg } from "./i18n/t.ts";
 import { createBus, type Bus } from "./state/bus.ts";
 import { loadSettings, saveSettings, type Settings } from "./state/store.ts";
+import { createAccent, type AccentArbiter } from "./ui/accent.ts";
+import { chromeUnit, type ChromeData } from "./ui/chrome.ts";
 import { detectDepth } from "./ui/depth.ts";
 import { resolveTheme, type ThemeChoice } from "./ui/theme.ts";
 
 type Env = Record<string, string | undefined>;
 export interface Deps {
   home: string; env: Env; bus: Bus;
+  /** The one strong accent of the screen: the live rule, the banner and the card claim it here (unit a, rule 3). */
+  accent: AccentArbiter;
   settings: { current: Settings; warn?: Msg; reload(): void; save(patch: Record<string, unknown>): ReturnType<typeof saveSettings> };
   /** Set at session start in the TUI; `/qbit:status` says which theme is active and why. */
   themeChoice?: ThemeChoice;
+  /** The plain values the status bar and the rule row draw; set by the chrome unit (d1), whose slots units b1 and b2 fill. */
+  chrome?: ChromeData;
 }
 export interface Unit { name: string; register(pi: ExtensionAPI, deps: Deps): void }
 
@@ -65,8 +71,8 @@ const themeUnit: Unit = {
   },
 };
 
-/** One line per later unit when it exists (unit e adds i18n, d the status bar, and so on). */
-const LATER_UNITS: readonly Unit[] = [];
+/** One line per later unit when it exists (unit d1 is the status bar, the rule row and the editor; b, c, f and the others follow). */
+const LATER_UNITS: readonly Unit[] = [chromeUnit];
 
 export function createShell(pi: ExtensionAPI, { home, env = process.env, units = LATER_UNITS }: { home: string; env?: Env; units?: readonly Unit[] }): Deps {
   const settings: Deps["settings"] = {
@@ -74,7 +80,7 @@ export function createShell(pi: ExtensionAPI, { home, env = process.env, units =
     reload() { const r = loadSettings(home); settings.current = r.settings; settings.warn = r.warn; },
     save(patch) { const r = saveSettings(home, patch); if (r.ok) { settings.current = r.settings; deps.bus.publish({ language: r.settings.language, mode: r.settings.permissionMode }); } return r; },
   };
-  const deps: Deps = { home, env, bus: createBus(), settings };
+  const deps: Deps = { home, env, bus: createBus(), accent: createAccent(), settings };
   bindLanguage(() => settings.current.language); // every t() reads the store at call time
   registerUnits(pi, deps, [stateUnit, themeUnit, ...units]);
   return deps;

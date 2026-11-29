@@ -6,6 +6,7 @@ export const en = {
   "tagline.phone2": "built to fit, with your OK",
   "recent": "recent sessions",
   "hint.idle": "/ commands  {panelKey} panel  alt+a workers",
+  "hint.panel": "{panelKey} panel",
   "hint.rule": "/ commands · {panelKey} panel · alt+a workers",
   "state.ready": "ready",
   "state.working": "working {t}",

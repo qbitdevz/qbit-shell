@@ -70,6 +70,8 @@ test("E8 nothing reaches the screen as a literal: UI calls and descriptions take
   for (const c of sinks) for (const a of c.args.slice(0, c.name === "setStatus" || c.name === "setWidget" ? 2 : 1)) {
     if (c.name === "setStatus" && a === c.args[0]) continue; // the status key is an id, not text
     if (c.name === "setWidget" && a === c.args[0]) continue;
+    // components, factories and a title built by the code that reads the catalog (state-machine.ts) only need to not be a string literal
+    if (["setTitle", "setWidget", "setFooter", "setHeader"].includes(c.name)) { assert.doesNotMatch(a, /^["'`]/, `${c.file}: ${c.name}(${a}) is a literal`); continue; }
     assert.match(a, /^(t|tm|tfit)\(/, `${c.file}: ${c.name}(${a}) shows text that is not from the catalog`);
   }
   for (const { file, src } of sources) assert.deepEqual([...src.matchAll(/\b(description|label|placeholder|hint)\s*:\s*["'`][^"'`]{2,}/g)].map((m) => m[0]), [], `${file}: a literal where the catalog is needed`);
@@ -166,7 +168,7 @@ const WRAP = (inner, lines) => ({ inner, lines });
 // [pattern, max cells on one line | { inner, lines } for text that wraps]. Phone tier: 44 columns; narrow tier: 80; wide: 150.
 const RULES = [
   [/^tagline$/, 66], [/^tagline\.phone[12]$/, 41], [/^recent$/, 40],
-  [/^hint\.idle$/, 43], [/^hint\.rule$/, 60],
+  [/^hint\.idle$/, 43], [/^hint\.panel$/, 12], [/^hint\.rule$/, 60],
   [/^state\./, 25],
   [/^prompt\..*\.phone$/, 41], [/^prompt\./, 77],
   [/^rail\.(tasks|workers|jobs|changes|usage)$/, 14], [/^rail\.[a-z]+\.empty$/, 36], [/^rail\.usage\.nomodel$/, 36],

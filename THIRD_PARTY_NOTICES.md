@@ -17,6 +17,11 @@ The ports are planned in qbit-ai's decision D45; the full port map is `docs/buil
 - Adapted into qbit-shell: `extensions/state/store.ts` (the settings file `<home>/qbit-shell.json`), from `lib/permission-mode-policy.ts`: the schema
   marker, and the write to a uniquely named temporary file (exclusive create, mode 0600) followed by a rename, removed when it fails. The code
   is re-written for qbit-shell's settings, validation, snapshot-before-write and error handling; nothing is pasted. The header of the file repeats this.
+- Adapted into qbit-shell (TUI part d1; logic only, written new for qbit-shell's contracts, nothing pasted; the header of the file repeats this). `lib/shell-prompt.ts` and
+  `extensions/gentle-agent-status.ts`, which the plan lists for unit d, were not used:
+  `extensions/ui/status-bar.ts` from `lib/shell-bar.ts` (the staged fit: try the richest variant of the row, drop the long pieces in a fixed order,
+  keep context and cost last) and `lib/shell-gauge.ts` (gauge arithmetic: cells = round(percent / 100 x 8), warning from 80 percent, error from 95);
+  Its glyphs, state names, colors, OSC 7501 record and tps policy are not used.
 
 ## gentle-ai 5.1.0
 
