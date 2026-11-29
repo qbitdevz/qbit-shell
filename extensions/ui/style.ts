@@ -55,10 +55,11 @@ export function style(role: Role, text: string, o: StyleOptions = {}): string {
 }
 
 /** The accent gradient across the cells of `text`: 24 interpolated steps, three bands at 256, plain cyan at 16, none at none. */
-export function gradient(text: string, o: Pick<StyleOptions, "depth" | "theme" | "bold"> = {}): string {
+export function gradient(text: string, o: Pick<StyleOptions, "depth" | "theme" | "bold" | "bg" | "transparent"> = {}): string {
   const depth = o.depth ?? "truecolor", theme = o.theme ?? "dark";
   const cells = [...text];
   if (depth === "none") return o.bold ? wrap(text, `${ESC}1m`) : text;
+  const bg = o.bg && bgCode(o.bg, depth, theme, !!o.transparent);
   const g = GRADIENT[theme];
   const pick = (i: number): string => {
     const x = cells.length > 1 ? i / (cells.length - 1) : 0;
@@ -68,5 +69,5 @@ export function gradient(text: string, o: Pick<StyleOptions, "depth" | "theme" |
     return `38;2;${a.map((c, j) => Math.round(c + (b[j] - c) * (s - k))).join(";")}`;
   };
   if (depth === "16") return wrap(text, open([o.bold && "1", String(g.c16)]));
-  return cells.map((c, i) => wrap(c, open([o.bold && "1", pick(i)]))).join("");
+  return cells.map((c, i) => wrap(c, open([o.bold && "1", pick(i), bg]))).join("");
 }

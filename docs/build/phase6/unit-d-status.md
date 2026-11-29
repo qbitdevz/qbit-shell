@@ -119,6 +119,28 @@ memoized by (revision, width, language, depth) and re-render at most 4 times per
 - The 250 ms timer redraws two rows; on a very slow SSH link `QBIT_REDUCE_MOTION=1` removes it.
 - The status bar shows the dirty count only after unit b1; between steps 4 and 5 of the build order the narrow and phone rows lack `±N`, and the fixtures for those two tiers are marked pending until then.
 
+## Built (d1, branch `feat/tui-d1`, not committed)
+
+Files: `extensions/ui/{state-machine,status-bar,rule-row,editor,chrome}.ts`; `qbit-shell.ts` gains `deps.accent` and loads `chromeUnit`; `style.ts` `gradient` takes a `bg`; catalog key `hint.panel`
+(`{panelKey} panel`, the narrow tier's hint, which no existing key carried). Tests D1 to D21 are in `test/tui/{status-bar,rule-row,editor,pin-editor}.test.mjs` with the artboard's mock
+session in `chrome-fixtures.mjs`; the six states at 150, 80 and 44 equal the goldens by role grid (rule row, input row, status row).
+
+Where the artboard and the text above disagree, the artboard (the specification, S6.1) was followed; the owner decides if the text should change:
+
+- The wide rule row shows the hint (`/ commands · alt+p panel · alt+a workers`) in every state, not an empty rule; the worker view shows its keys there.
+- The `›` prompt is `--accent` bold in ready, working, stopped and no model, and `--muted` while waiting (the text said the opposite for stopped and waiting).
+- Inside the model segment ` · ` is `--text`, not `--muted`; the effort is written in full (`medium`) at the wide tier and abbreviated (`med`) from stage 2.
+- The tier sets the starting stage of the status bar (wide: gauge and full model; narrow: percent and short model; phone: no model, branch without its first folder), as the artboard
+  shows at 80 and 44 where a width-only rule would keep more; below that the width decides, one stage at a time.
+- The no-model word is dropped at the phone tier (the rule row already says it).
+- In the artboard the rail's `--panel` runs behind the right 40 columns of the rule row and the input row at 150. `RuleInput.rail` and `ChromeData.rail` paint that; it stays 0 until b1
+  draws the rail, so there is no stray panel without a rail. The input text is also kept out of those columns.
+
+Data gaps, shown absent: dirty count `±N` (b1; `ChromeData.dirty`), the fold row (b1; `ChromeData.fold`), the `✉ N` messages (j), the vim word on the rule (i2, formatting not specified), the error
+category word in the title (no catalog strings for categories). Cost is absent until a priced assistant message exists; context percent is absent while Pi reports it unknown (right after
+compaction); `off` thinking shows no effort. Cost counts assistant `message` entries only, not `usage` entries or summaries. Not ported: `lib/shell-prompt.ts`, `gentle-agent-status.ts`.
+Other extensions' `setStatus` texts are no longer shown, because the footer is replaced.
+
 ---
 
 # Unit d2: the banner, the recent sessions and the no-model screen
