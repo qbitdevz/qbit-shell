@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { createBackup } from "../../bin/backup.mjs";
+import { tk, type Msg } from "../i18n/t.ts";
 
 export const SCHEMA = "qbit-shell.settings/v1";
 export interface Settings {
@@ -23,17 +24,18 @@ const valid = (key: string, value: unknown): boolean => (ALLOWED as Record<strin
 
 export const settingsPath = (home: string): string => join(home, "qbit-shell.json");
 
-export function loadSettings(home: string, fs: typeof nodeFs = nodeFs): { settings: Settings; warn?: string } {
+/** `warn` is a catalog message (key and params), shown with tm() in the active language. */
+export function loadSettings(home: string, fs: typeof nodeFs = nodeFs): { settings: Settings; warn?: Msg } {
   let raw: unknown;
   try {
     raw = JSON.parse(fs.readFileSync(settingsPath(home), "utf8"));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return { settings: { ...DEFAULTS } };
-    return { settings: { ...DEFAULTS }, warn: `qbit-shell.json could not be read (${error instanceof SyntaxError ? "not valid JSON" : (error as Error).message}); using the defaults` };
+    return { settings: { ...DEFAULTS }, warn: error instanceof SyntaxError ? { key: tk("settings.warn.notJson") } : { key: tk("settings.warn.unreadable"), params: { why: (error as Error).message } } };
   }
   const file = raw as Record<string, unknown> | null;
   if (typeof file !== "object" || file === null || Array.isArray(file) || file.schema !== SCHEMA) {
-    return { settings: { ...DEFAULTS }, warn: `qbit-shell.json is not a ${SCHEMA} file; using the defaults` };
+    return { settings: { ...DEFAULTS }, warn: { key: tk("settings.warn.schema"), params: { schema: SCHEMA } } };
   }
   const settings: Record<string, unknown> = { ...DEFAULTS };
   const ignored: string[] = [];
@@ -42,7 +44,7 @@ export function loadSettings(home: string, fs: typeof nodeFs = nodeFs): { settin
     if (valid(key, file[key])) settings[key] = file[key];
     else ignored.push(key);
   }
-  return { settings: settings as unknown as Settings, ...(ignored.length ? { warn: `qbit-shell.json: ignored invalid value for ${ignored.join(", ")}` } : {}) };
+  return { settings: settings as unknown as Settings, ...(ignored.length ? { warn: { key: tk("settings.warn.ignored"), params: { keys: ignored.join(", ") } } } : {}) };
 }
 
 export interface SaveOptions {

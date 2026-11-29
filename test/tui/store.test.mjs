@@ -1,4 +1,5 @@
 // Unit a2 tests A21-A24: the settings store, <home>/qbit-shell.json.
+import { tm } from "../../extensions/i18n/t.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as nodeFs from "node:fs";
@@ -30,7 +31,7 @@ test("A22 a malformed file gives the defaults and one warning, and the file is n
     writeFileSync(settingsPath(h), bad);
     const r = loadSettings(h);
     assert.deepEqual(r.settings, DEFAULTS, bad);
-    assert.match(r.warn, /qbit-shell\.json/, bad);
+    assert.match(tm(r.warn, "en"), /qbit-shell\.json/, bad);
     assert.equal(readFileSync(settingsPath(h), "utf8"), bad);
   }
 });
@@ -40,7 +41,7 @@ test("a bad value falls back for that field only; unknown keys are dropped", () 
   writeFileSync(settingsPath(h), JSON.stringify({ schema: SCHEMA, theme: "light", language: "fr", vim: "yes", extra: 1 }));
   const r = loadSettings(h);
   assert.deepEqual(r.settings, { ...DEFAULTS, theme: "light" });
-  assert.match(r.warn, /language.*vim|vim.*language/);
+  assert.match(tm(r.warn, "en"), /language.*vim|vim.*language/);
 });
 
 test("A23 a change snapshots the old file first, writes the schema marker, and never touches Pi's settings.json", () => {

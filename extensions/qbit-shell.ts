@@ -1,11 +1,12 @@
 // qbit-shell's Pi extension: the entry the package manifest names (unit a2, docs/build/phase6/00-plan.md section 2).
 // It registers the settings store, the live state and the theme choice, then each later unit's `register(pi, deps)` in order.
-// A unit that throws is caught, named once to the user, and the others keep loading. Units talk through `deps` (store, bus)
+// A unit that throws is caught, named once to the user (text from the catalog, unit e), and the others keep loading. Units talk through `deps` (store, bus)
 // and never reach into each other. Zero model-facing bytes: nothing here touches the system prompt, tools or skills, and
 // nothing is drawn unless Pi runs the full-screen TUI (ctx.mode === "tui").
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { bindLanguage, t, tm, type Msg } from "./i18n/t.ts";
 import { createBus, type Bus } from "./state/bus.ts";
 import { loadSettings, saveSettings, type Settings } from "./state/store.ts";
 import { detectDepth } from "./ui/depth.ts";
@@ -14,14 +15,11 @@ import { resolveTheme, type ThemeChoice } from "./ui/theme.ts";
 type Env = Record<string, string | undefined>;
 export interface Deps {
   home: string; env: Env; bus: Bus;
-  settings: { current: Settings; warn?: string; reload(): void; save(patch: Record<string, unknown>): ReturnType<typeof saveSettings> };
+  settings: { current: Settings; warn?: Msg; reload(): void; save(patch: Record<string, unknown>): ReturnType<typeof saveSettings> };
   /** Set at session start in the TUI; `/qbit:status` says which theme is active and why. */
   themeChoice?: ThemeChoice;
 }
 export interface Unit { name: string; register(pi: ExtensionAPI, deps: Deps): void }
-
-// Copy for the user; it moves into the catalog with unit e (t("shell.unitFailed")).
-const UNIT_FAILED = (unit: string, why: string) => `qbit-shell: the "${unit}" part did not load (${why}); the rest works.`;
 
 /** Register `units` in order. Returns the names of those that threw; their warnings go out once at the next session start. */
 export function registerUnits(pi: ExtensionAPI, deps: Deps, units: readonly Unit[]): string[] {
@@ -37,7 +35,7 @@ export function registerUnits(pi: ExtensionAPI, deps: Deps, units: readonly Unit
   pi.on("session_start", (_event: unknown, ctx: ExtensionContext) => {
     if (told || !ctx.hasUI) return;
     told = true;
-    for (const f of failed) ctx.ui.notify(UNIT_FAILED(f.unit, f.why), "warning");
+    for (const f of failed) ctx.ui.notify(t("shell.unitFailed", { unit: f.unit, why: f.why }), "warning");
   });
   return failed.map((f) => f.unit);
 }
@@ -47,7 +45,7 @@ const stateUnit: Unit = {
   register(pi, deps) {
     pi.on("session_start", (_event: unknown, ctx: ExtensionContext) => {
       deps.settings.reload();
-      if (deps.settings.warn && ctx.hasUI) ctx.ui.notify(deps.settings.warn, "warning");
+      if (deps.settings.warn && ctx.hasUI) ctx.ui.notify(tm(deps.settings.warn), "warning");
       const piMode = ctx.mode === "tui" ? ctx.ui.theme.getColorMode() : undefined;
       deps.bus.publish({ language: deps.settings.current.language, depth: detectDepth(deps.env, piMode), width: process.stdout.columns || 80, mode: deps.settings.current.permissionMode });
     });
@@ -62,7 +60,7 @@ const themeUnit: Unit = {
       const choice = (deps.themeChoice = resolveTheme(deps.settings.current, pi.getSettings() as { theme?: string }));
       if (!choice.apply) return;
       const result = ctx.ui.setTheme(choice.name);
-      if (!result.success) ctx.ui.notify(UNIT_FAILED("theme", result.error ?? "unknown"), "warning");
+      if (!result.success) ctx.ui.notify(t("shell.unitFailed", { unit: "theme", why: result.error ?? "unknown" }), "warning");
     });
   },
 };
@@ -77,6 +75,7 @@ export function createShell(pi: ExtensionAPI, { home, env = process.env, units =
     save(patch) { const r = saveSettings(home, patch); if (r.ok) { settings.current = r.settings; deps.bus.publish({ language: r.settings.language, mode: r.settings.permissionMode }); } return r; },
   };
   const deps: Deps = { home, env, bus: createBus(), settings };
+  bindLanguage(() => settings.current.language); // every t() reads the store at call time
   registerUnits(pi, deps, [stateUnit, themeUnit, ...units]);
   return deps;
 }
